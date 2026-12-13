@@ -372,11 +372,39 @@
       text-align: center;
     }
     .reward-banner {
-      background: linear-gradient(135deg, rgba(34, 197, 94, 0.18), rgba(56, 189, 248, 0.18));
+      background: linear-gradient(135deg, rgba(34, 197, 94, 0.2), rgba(56, 189, 248, 0.2));
       border: 1px solid #38bdf8;
       border-radius: 14px;
       padding: 12px;
       text-align: center;
+    }
+    @keyframes chestPop {
+      0% { transform: scale(0.84); opacity: 0.3; box-shadow: 0 0 0 rgba(250, 204, 21, 0); }
+      55% { transform: scale(1.04); opacity: 1; box-shadow: 0 0 28px rgba(250, 204, 21, 0.55); }
+      100% { transform: scale(1); opacity: 1; box-shadow: 0 0 12px rgba(56, 189, 248, 0.25); }
+    }
+    .chest-pop {
+      animation: chestPop 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .tut-step {
+      background: #0b1120;
+      border: 1px solid #263147;
+      border-left: 4px solid #38bdf8;
+      border-radius: 12px;
+      padding: 10px 12px;
+      text-align: left;
+    }
+    .tut-step-title {
+      font-size: 13.5px;
+      font-weight: 800;
+      color: #f8fafc;
+      margin-bottom: 4px;
+    }
+    .tut-step-text {
+      font-size: 12px;
+      color: #cbd5e1;
+      line-height: 1.45;
+      white-space: pre-line;
     }
     .hud-top-bar {
       position: absolute;
@@ -412,6 +440,8 @@
   <div id="app">
     <div class="hud-top-bar">
       <span id="ping-badge" class="ping-badge" title="Задержка сети">-- мс</span>
+      <button id="btn-lang" class="icon-btn" title="Language / Язык">RU</button>
+      <button id="btn-help" class="icon-btn" title="Как играть / How to play">?</button>
       <button id="btn-sound" class="icon-btn" title="Звук и вибрация">🔊</button>
       <button id="btn-leave-match" class="icon-btn" style="display:none" title="Выйти в меню">✕</button>
     </div>
@@ -422,7 +452,7 @@
     <div id="screen-home" class="overlay">
       <div class="card">
         <h1 class="logo-title">NEON WAVE DUEL</h1>
-        <p class="subtitle">Волновая Дуэль · блоки, энергия и способности 1 на 1</p>
+        <p class="subtitle" data-i18n="subtitle">Волновая Дуэль · блоки, энергия и способности 1 на 1</p>
 
         <div id="home-error" class="error-toast hidden"></div>
 
@@ -440,36 +470,36 @@
           <button id="btn-open-inventory" class="btn btn-secondary" style="flex:1; padding:10px">
             🎒 Колода (4/16)
           </button>
-          <button id="btn-open-chests" class="btn btn-secondary" style="flex:1; padding:10px; border-color:#facc15; color:#fde047">
+          <button id="btn-open-chests" class="btn btn-secondary" style="flex:1; padding:10px; border-color:#facc15; color:#fde047" data-i18n="btnChests">
             🎁 Сундуки
           </button>
-          <button id="btn-open-stats" class="btn btn-secondary" style="padding:10px" title="Лиги и Статистика">
+          <button id="btn-open-stats" class="btn btn-secondary" style="padding:10px" title="Лиги и Статистика" data-i18n="btnStats">
             📊 Лиги
           </button>
         </div>
 
-        <button id="btn-open-matchmaking" class="btn btn-blue">
+        <button id="btn-open-matchmaking" class="btn btn-blue" data-i18n="btnArena">
           🏆 Рейтинговый поиск / Coin Duel
         </button>
 
-        <button id="btn-create-room" class="btn btn-primary">
-          ⚔️ Создать комнату (играть с женой)
+        <button id="btn-create-room" class="btn btn-primary" data-i18n="btnCreateRoom">
+          ⚔️ Создать комнату (играть с другом)
         </button>
 
-        <div class="divider">или войти по коду</div>
+        <div class="divider" data-i18n="divJoin">или войти по коду</div>
 
         <div class="row">
           <input id="input-room-code" class="text-input code-input" type="text" maxlength="5" placeholder="ABCDE" />
-          <button id="btn-join-room" class="btn btn-blue" style="white-space:nowrap">Войти</button>
+          <button id="btn-join-room" class="btn btn-blue" style="white-space:nowrap" data-i18n="btnJoin">Войти</button>
         </div>
 
-        <div class="divider">одиночный режим и задания</div>
+        <div class="divider" data-i18n="divSolo">одиночный режим и задания</div>
 
         <div class="row">
-          <button id="btn-bot-match" class="btn btn-secondary" style="flex:1">
+          <button id="btn-bot-match" class="btn btn-secondary" style="flex:1" data-i18n="btnBots">
             🤖 Боты и Босс
           </button>
-          <button id="btn-open-quests" class="btn btn-secondary" style="flex:1; border-color:#38bdf8; color:#38bdf8">
+          <button id="btn-open-quests" class="btn btn-secondary" style="flex:1; border-color:#38bdf8; color:#38bdf8" data-i18n="btnQuests">
             📋 Задания дня
           </button>
         </div>
@@ -723,6 +753,30 @@
         <div id="stats-abilities-box" style="font-size:12px; color:#cbd5e1"></div>
         <div class="field-label">История последних матчей:</div>
         <div id="stats-history-list" class="ability-list" style="max-height:140px"></div>
+      </div>
+    </div>
+
+    <!-- Обучение для новичка (20 сек, показывается 1 раз или по кнопке ?) -->
+    <div id="screen-tutorial" class="overlay hidden" style="z-index:45">
+      <div class="card">
+        <div style="display:flex; align-items:center; justify-content:space-between">
+          <h2 class="logo-title" style="font-size:20px" data-i18n="tutTitle">КАК ИГРАТЬ (20 СЕК)</h2>
+          <button id="btn-close-tutorial" class="icon-btn">✕</button>
+        </div>
+        <div class="tut-step" style="border-left-color:#22c55e">
+          <div class="tut-step-title" data-i18n="tutStep1Title">1. Собирай линии — стреляй волнами</div>
+          <div class="tut-step-text" data-i18n="tutStep1Text">Каждая собранная линия запускает неоновую волну в поле соперника, сносит его ряды и снимает HP.</div>
+        </div>
+        <div class="tut-step" style="border-left-color:#facc15">
+          <div class="tut-step-title" data-i18n="tutStep2Title">2. Копи энергию — жми способности</div>
+          <div class="tut-step-text" data-i18n="tutStep2Text">Цветные кубики заряжают 4 бака энергии. Нажимай кнопки 1–4 внизу экрана, чтобы лечиться, морозить врага, бить метеорами или получать проникающих джокеров!</div>
+        </div>
+        <div class="tut-step" style="border-left-color:#38bdf8">
+          <div class="tut-step-title" data-i18n="tutStep3Title">3. Управление</div>
+          <div class="tut-step-text" data-i18n="tutStep3Text">📱 Телефон: свайп влево/вправо — сдвиг, тап или свайп вверх — поворот, резкий свайп вниз — сброс.
+💻 ПК: стрелки, Пробел — сброс, клавиши 1–4 — способности.</div>
+        </div>
+        <button id="btn-tutorial-ok" class="btn btn-primary" data-i18n="tutCloseBtn">Понятно, в бой! ⚔️</button>
       </div>
     </div>
   </div>

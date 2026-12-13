@@ -26,9 +26,12 @@ import {
   type SnapshotMessage,
   type WaveState,
 } from '@dual-tetris/core';
-import { RU_STRINGS as S } from './i18n.js';
+import { getAbilityDisplayName, getLang, getStrings, setLang } from './i18n.js';
+import { platform } from './platform.js';
 import { sfx } from './sound.js';
 import { fx } from './fx.js';
+
+let S = getStrings();
 
 const W = 16;
 const H = 15;
@@ -192,8 +195,14 @@ const statsAbilitiesBoxEl = document.getElementById('stats-abilities-box')!;
 const statsHistoryListEl = document.getElementById('stats-history-list')!;
 
 const pingBadge = document.getElementById('ping-badge')!;
+const btnLang = document.getElementById('btn-lang') as HTMLButtonElement;
+const btnHelp = document.getElementById('btn-help') as HTMLButtonElement;
 const btnSound = document.getElementById('btn-sound') as HTMLButtonElement;
 const btnLeaveMatch = document.getElementById('btn-leave-match') as HTMLButtonElement;
+
+const screenTutorial = document.getElementById('screen-tutorial')!;
+const btnCloseTutorial = document.getElementById('btn-close-tutorial') as HTMLButtonElement;
+const btnTutorialOk = document.getElementById('btn-tutorial-ok') as HTMLButtonElement;
 
 // Состояние клиента
 let ws: WebSocket | null = null;
@@ -266,6 +275,46 @@ btnSound.addEventListener('click', () => {
   const on = sfx.toggle();
   btnSound.textContent = on ? '🔊' : '🔇';
 });
+
+function applyTranslations(): void {
+  S = getStrings();
+  const lang = getLang();
+  document.documentElement.lang = lang;
+  btnLang.textContent = lang.toUpperCase();
+  document.querySelectorAll<HTMLElement>('[data-i18n]').forEach((el) => {
+    const key = el.dataset.i18n;
+    if (!key) return;
+    if (key === 'subtitle') {
+      el.textContent = S.subtitle;
+    } else if (key in S.ui) {
+      el.textContent = S.ui[key as keyof typeof S.ui];
+    }
+  });
+  btnRematch.textContent = S.ui.btnRematch;
+  btnResultMenu.textContent = S.ui.btnMenu;
+  btnLeaveLobby.textContent = S.ui.btnLeaveLobby;
+  renderProfileUI();
+}
+
+btnLang.addEventListener('click', () => {
+  setLang(getLang() === 'ru' ? 'en' : 'ru');
+  applyTranslations();
+});
+
+function closeTutorial(): void {
+  screenTutorial.classList.add('hidden');
+  try {
+    localStorage.setItem('nwd_tutorial_seen', '1');
+  } catch {
+    // ignore
+  }
+}
+
+btnHelp.addEventListener('click', () => {
+  screenTutorial.classList.remove('hidden');
+});
+btnCloseTutorial.addEventListener('click', closeTutorial);
+btnTutorialOk.addEventListener('click', closeTutorial);
 
 // Определяем LAN IP сервера, чтобы ссылка работала с телефона в домашнем Wi-Fi
 fetch('/api/network-info')
@@ -593,6 +642,9 @@ function showChestReward(reward: ChestRewardResult): void {
   const name = def ? def.name : reward.abilityId;
   const col = def ? COL[def.color] : '#38bdf8';
   chestRewardBoxEl.classList.remove('hidden');
+  chestRewardBoxEl.classList.remove('chest-pop');
+  void chestRewardBoxEl.offsetWidth;
+  chestRewardBoxEl.classList.add('chest-pop');
   chestRewardBoxEl.innerHTML = `
     <div style="font-size:12px;font-weight:800;color:#fde047">
       ${reward.isNew ? '✨ НОВАЯ СПОСОБНОСТЬ ОТКРЫТА!' : `⬆️ ДУБЛИКАТ: УРОВЕНЬ ПОВЫШЕН ДО ${reward.newLevel}!`}
@@ -808,26 +860,32 @@ document.querySelectorAll<HTMLButtonElement>('.btn-start-bot').forEach((btn) => 
 
 let adReqSeq = 1;
 let adTimerId: ReturnType<typeof setInterval> | null = null;
+function grantRewardedAdAttempt(): void {
+  sendMsg({
+    type: 'watch_rewarded_ad',
+    requestId: `ad_${myPlayerId}_${Date.now()}_${adReqSeq++}`,
+  });
+  sfx.coin();
+}
+
 btnWatchAd.addEventListener('click', () => {
   if (adTimerId) return;
-  let secLeft = 5;
-  btnWatchAd.disabled = true;
-  btnWatchAd.textContent = `🎬 Реклама идёт... (${secLeft} с)`;
-  adTimerId = setInterval(() => {
-    secLeft -= 1;
-    if (secLeft > 0) {
-      btnWatchAd.textContent = `🎬 Реклама идёт... (${secLeft} с)`;
-    } else {
-      if (adTimerId) clearInterval(adTimerId);
-      adTimerId = null;
-      btnWatchAd.textContent = '🎬 Смотреть рекламу (+1 попытка)';
-      sendMsg({
-        type: 'watch_rewarded_ad',
-        requestId: `ad_${myPlayerId}_${Date.now()}_${adReqSeq++}`,
-      });
-      sfx.lineClear(1);
-    }
-  }, 1000);
+  platform.showRewardedAd(grantRewardedAdAttempt, () => {
+    let secLeft = 5;
+    btnWatchAd.disabled = true;
+    btnWatchAd.textContent = `🎬 Реклама идёт... (${secLeft} с)`;
+    adTimerId = setInterval(() => {
+      secLeft -= 1;
+      if (secLeft > 0) {
+        btnWatchAd.textContent = `🎬 Реклама идёт... (${secLeft} с)`;
+      } else {
+        if (adTimerId) clearInterval(adTimerId);
+        adTimerId = null;
+        btnWatchAd.textContent = '🎬 Смотреть рекламу (+1 попытка)';
+        grantRewardedAdAttempt();
+      }
+    }, 1000);
+  });
 });
 
 let chestReqSeq = 1;
@@ -957,7 +1015,7 @@ function processGameEvents(events: GameEvent[]): void {
         fx.lineBurst(BX, BX + BW, ly, COL[ev.color] || '#e2e8f0', 12 + ev.count * 10);
         if (!opp) {
           fx.shake(1.5 + ev.count * 1.2, 0.18);
-          const callouts = ['', '', 'ДУБЛЬ!', 'ТРОЙКА!', 'ЧЕТВЁРКА!'];
+          const callouts = S.callouts;
           if (ev.count >= 2) {
             fx.float(CW / 2, ly - 10, callouts[Math.min(4, ev.count)], '#fde047', 22 + ev.count * 2);
           }
@@ -1199,8 +1257,7 @@ function connectWebSocket(onOpen?: () => void): void {
     return;
   }
 
-  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  ws = new WebSocket(`${proto}//${window.location.host}/ws?v=${PROTOCOL_VERSION}`);
+  ws = new WebSocket(platform.getWsUrl());
 
   ws.addEventListener('open', () => {
     sendMsg({ type: 'ping', t: performance.now() });
@@ -1380,6 +1437,7 @@ function connectWebSocket(onOpen?: () => void): void {
       screenIncomingDuel.classList.add('hidden');
       mmSearching = false;
       sfx.startMusic();
+      platform.gameplayStart();
       latestSnapshot = null;
       predictedCur = null;
       pendingInputs = [];
@@ -1451,6 +1509,7 @@ function connectWebSocket(onOpen?: () => void): void {
       }
       resultCoinsEarnedEl.innerHTML = rewardHtml;
       sfx.stopMusic();
+      platform.gameplayStop();
       if (msg.winner === youIndex) sfx.win();
       else if (msg.winner !== null) sfx.lose();
 
@@ -1551,6 +1610,7 @@ btnReady.addEventListener('click', () => {
 
 function leaveToHome(): void {
   sfx.stopMusic();
+  platform.gameplayStop();
   sendMsg({ type: 'leave' });
   clearActiveRoom();
   if (window.location.pathname.startsWith('/r/')) {
@@ -2055,10 +2115,11 @@ function drawPlayerBoard(playerIndex: 0 | 1, isOpponent: boolean, barColor: stri
 
       // Название способности и уровень
       const lvl = slot?.level && slot.level > 1 ? `★${slot.level}` : '';
+      const dispName = getAbilityDisplayName(def.id, def.name);
       g2.fillStyle = isReady ? '#ffffff' : '#94a3b8';
       g2.font = 'bold 10px system-ui';
       g2.textAlign = 'left';
-      g2.fillText(`${i + 1}.${def.name}${lvl}`, sx + 4, slotY + 14, slotW - 8);
+      g2.fillText(`${i + 1}.${dispName}${lvl}`, sx + 4, slotY + 14, slotW - 8);
 
       // Текущая энергия / Стоимость
       g2.fillStyle = isReady ? colHex : '#cbd5e1';
@@ -2183,5 +2244,12 @@ document.addEventListener('visibilitychange', () => {
 });
 
 updateScreens();
+applyTranslations();
+if (!localStorage.getItem('nwd_tutorial_seen')) {
+  screenTutorial.classList.remove('hidden');
+}
+platform.init().then(() => {
+  applyTranslations();
+});
 connectWebSocket();
 requestAnimationFrame(renderLoop);
