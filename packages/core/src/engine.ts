@@ -1,4 +1,5 @@
 import { DEFAULT_CONFIG, type AbilityDefinition, type GameConfig } from './config.js';
+import type { BossModifierId, RelicId } from './roguelike.js';
 import type {
   AbilityErrorCode,
   AbilitySlots,
@@ -100,6 +101,10 @@ export interface PlayerState {
   jokersRemaining: number;
   energy: EnergyState;
   abilities: AbilitySlots;
+  relics: RelicId[];
+  piecesLocked: number;
+  bossModifier?: BossModifierId;
+  bossTimer: number;
   processedAbilityRequests: Set<string>;
   rng: SeededRng;
   ackSeq: number;
@@ -152,7 +157,10 @@ export function spawnPiece(state: MatchState, playerIndex: 0 | 1): void {
 
   const isJoker = p.cur.c === 5;
   if (!fits(p.board, p.cur.m, p.cur.x, p.cur.y, state.config.boardWidth, state.config.boardHeight, isJoker)) {
-    p.hp -= overflowDamage;
+    const actualOverflowDmg = p.relics.includes('iron_wall')
+      ? Math.round(overflowDamage * 0.5)
+      : overflowDamage;
+    p.hp -= actualOverflowDmg;
     const clearLimit = Math.min(overflowClearRows, state.config.boardHeight);
     for (let y = 0; y < clearLimit; y++) {
       p.board[y].fill(0);
@@ -160,16 +168,23 @@ export function spawnPiece(state: MatchState, playerIndex: 0 | 1): void {
     state.events.push({
       type: 'overflow',
       player: playerIndex,
-      damage: overflowDamage,
+      damage: actualOverflowDmg,
     });
   }
+}
+
+export interface CreateMatchOptions {
+  startHps?: [number?, number?];
+  relics?: [RelicId[]?, RelicId[]?];
+  bossModifier?: BossModifierId;
 }
 
 export function createMatch(
   seed: number,
   config: GameConfig = DEFAULT_CONFIG,
   playerLoadouts?: [AbilitySlots?, AbilitySlots?],
-  playerMaxHps?: [number?, number?]
+  playerMaxHps?: [number?, number?],
+  options?: CreateMatchOptions
 ): MatchState {
   const createPlayer = (index: 0 | 1): PlayerState => {
     const rng = new SeededRng(seed + index * 100003);
@@ -180,6 +195,9 @@ export function createMatch(
     const spawnX = Math.floor((config.boardWidth - first.m[0].length) / 2);
     const customSlots = playerLoadouts?.[index];
     const pMaxHp = playerMaxHps?.[index] ?? config.maxHp;
+    const pStartHp = Math.min(pMaxHp, Math.max(1, options?.startHps?.[index] ?? pMaxHp));
+    const pRelics: RelicId[] = options?.relics?.[index] ? [...options.relics[index]!] : [];
+    const startEnergy = pRelics.includes('super_capacitor') ? Math.min(config.energyMax, 15) : 0;
     const abilities: AbilitySlots = customSlots
       ? (customSlots.map((s) => ({
           abilityId: s.abilityId ?? null,
@@ -194,7 +212,7 @@ export function createMatch(
     return {
       index,
       board: createEmptyBoard(config.boardWidth, config.boardHeight),
-      hp: pMaxHp,
+      hp: pStartHp,
       maxHp: pMaxHp,
       combo: 0,
       bag: temp.bag,
@@ -209,12 +227,16 @@ export function createMatch(
       freezeRemaining: 0,
       jokersRemaining: 0,
       energy: {
-        green: 0,
-        blue: 0,
-        red: 0,
-        yellow: 0,
+        green: startEnergy,
+        blue: startEnergy,
+        red: startEnergy,
+        yellow: startEnergy,
       },
       abilities,
+      relics: pRelics,
+      piecesLocked: 0,
+      bossModifier: index === 1 ? options?.bossModifier : undefined,
+      bossTimer: 0,
       processedAbilityRequests: new Set<string>(),
       rng,
       ackSeq: 0,
@@ -236,12 +258,19 @@ export function createMatch(
   };
 }
 
+export function isPlayerInRage(p: PlayerState, config: GameConfig): boolean {
+  const threshold = p.relics.includes('rage_heart')
+    ? p.maxHp * 0.5
+    : config.rageHpThreshold;
+  return p.hp < threshold;
+}
+
 /** Интервал падения на одну клетку по формуле 3.1 */
 export function getGravityIntervalSec(state: MatchState, playerIndex: 0 | 1): number {
   const { config, t } = state;
   const p = state.players[playerIndex];
   const base = Math.max(config.gravityMinBaseSec, config.gravityBaseSec - config.gravityDecayPerSec * t);
-  const rageMult = p.hp < config.rageHpThreshold ? config.rageGravityMultiplier : 1;
+  const rageMult = isPlayerInRage(p, config) ? config.rageGravityMultiplier : 1;
   return base * config.gravityFactor * rageMult;
 }
 
@@ -323,9 +352,17 @@ export function lockPiece(state: MatchState, playerIndex: 0 | 1): void {
     }
   }
 
+  p.piecesLocked += 1;
+  if (p.relics.includes('joker_printer') && p.piecesLocked % 8 === 0) {
+    applyJokerAbility(state, playerIndex, { count: 1 });
+  }
+
   if (burnedCount > 0) {
     p.combo++;
-    const gained = addEnergy(p, colorCounts, config.energyMax);
+    const energyMult = p.relics.includes('resonance') && burnedCount >= 2 ? 2 : 1;
+    const scaledCounts =
+      energyMult > 1 ? colorCounts.map((v) => v * energyMult) : colorCounts;
+    const gained = addEnergy(p, scaledCounts, config.energyMax);
     state.events.push({
       type: 'energy_gain',
       player: playerIndex,
@@ -364,10 +401,13 @@ export function lockPiece(state: MatchState, playerIndex: 0 | 1): void {
       }
     }
 
-    const rage = p.hp < config.rageHpThreshold ? config.rageDamageMultiplier : 1;
+    const rage = isPlayerInRage(p, config) ? config.rageDamageMultiplier : 1;
+    const comboMult = p.relics.includes('combo_master')
+      ? config.comboBonusFactor * 2
+      : config.comboBonusFactor;
     const dpp =
       config.baseDamagePerPower *
-      (1 + (Math.max(0, p.combo - 1) * config.comboBonusFactor) / burnedCount) *
+      (1 + (Math.max(0, p.combo - 1) * comboMult) / burnedCount) *
       rage;
 
     // Координата старта волны на оси u:
@@ -409,9 +449,29 @@ export function applyWaveImpact(state: MatchState, wave: WaveState): void {
   const attacker = state.players[wave.owner];
   const { config } = state;
 
-  // 1. Наносит урон round(dpp * pow)
-  const damage = Math.round(wave.dpp * wave.pow);
+  // 1. Наносит урон round(dpp * pow) с учётом артефактов (wave_amp, cryo_shield)
+  let rawDamage = Math.round(wave.dpp * wave.pow);
+  if (attacker.relics.includes('wave_amp')) {
+    rawDamage += 4;
+  }
+  if (target.relics.includes('cryo_shield')) {
+    rawDamage = Math.max(1, Math.round(rawDamage * 0.7));
+  }
+  const damage = rawDamage;
   target.hp -= damage;
+
+  if (attacker.relics.includes('energy_vampire')) {
+    addEnergy(attacker, [0, 3, 3, 3, 3, 0], config.energyMax);
+  }
+  if (attacker.bossModifier === 'siphon') {
+    target.energy.green = Math.max(0, target.energy.green - 8);
+    target.energy.blue = Math.max(0, target.energy.blue - 8);
+    target.energy.red = Math.max(0, target.energy.red - 8);
+    target.energy.yellow = Math.max(0, target.energy.yellow - 8);
+  }
+  if (attacker.bossModifier === 'pyromancer') {
+    applyDestroyCellAbility(state, wave.owner, { count: 3 });
+  }
 
   // 2. Очищает pow непустых неполных строк с наибольшим числом занятых клеток.
   // При равенстве выбирается строка с меньшим индексом. Строки выше не сдвигаются.
@@ -621,10 +681,16 @@ export function activateAbility(
     return { ok: false, errorCode: 'NOT_ENOUGH_ENERGY' };
   }
 
-  // Списываем энергию и фиксируем requestId
-  p.energy[energyKey] -= def.energyCost;
+  // Списываем энергию (с учётом артефакта Квантовое Эхо — 25% шанс 0 стоимости) и фиксируем requestId
+  const freeCast = p.relics.includes('quantum_echo') && p.rng.next() < 0.25;
+  const energySpent = freeCast ? 0 : def.energyCost;
+  p.energy[energyKey] -= energySpent;
   if (requestId) {
     p.processedAbilityRequests.add(requestId);
+  }
+
+  if (p.relics.includes('bio_circuit')) {
+    p.hp = Math.min(p.maxHp, p.hp + 4);
   }
 
   state.events.push({
@@ -633,7 +699,7 @@ export function activateAbility(
     slotIndex,
     abilityId: def.id,
     energyColor: def.color,
-    energySpent: def.energyCost,
+    energySpent,
   });
 
   // Масштабирование параметров по уровню способности (Ур. 1..5 -> +10% за каждый уровень выше 1)
@@ -918,10 +984,36 @@ export function stepMatch(state: MatchState, dt: number): void {
   state.tick += 1;
   state.t += dt;
 
-  // 1. Шаг каждого игрока (таймер заморозки и гравитация)
+  // 1. Шаг каждого игрока (таймер заморозки, гравитация и таймеры уникальных боссов)
   for (const playerIndex of [0, 1] as const) {
     const p = state.players[playerIndex];
     p.freezeRemaining = Math.max(0, p.freezeRemaining - dt);
+
+    if (p.bossModifier === 'cryo_architect') {
+      p.bossTimer += dt;
+      if (p.bossTimer >= 22) {
+        p.bossTimer = 0;
+        const targetIdx: 0 | 1 = playerIndex === 0 ? 1 : 0;
+        state.players[targetIdx].freezeRemaining = Math.max(
+          state.players[targetIdx].freezeRemaining,
+          1.5
+        );
+        state.events.push({ type: 'freeze', target: targetIdx, duration: 1.5 });
+      }
+    } else if (p.bossModifier === 'monolith') {
+      p.bossTimer += dt;
+      if (p.bossTimer >= 18) {
+        p.bossTimer = 0;
+        const targetIdx: 0 | 1 = playerIndex === 0 ? 1 : 0;
+        const target = state.players[targetIdx];
+        const hole = p.rng.nextInt(0, state.config.boardWidth - 1);
+        const garbageRow = Array.from({ length: state.config.boardWidth }, (_, c) =>
+          c === hole ? 0 : 1 + ((c + state.tick) % 4)
+        );
+        target.board.shift();
+        target.board.push(garbageRow);
+      }
+    }
 
     const interval = getGravityIntervalSec(state, playerIndex);
     p.gravityTimer += dt;

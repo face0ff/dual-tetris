@@ -484,4 +484,38 @@ describe('Ядро DUAL TETRIS (@dual-tetris/core)', () => {
     // Победа над более сильным соперником даёт больше очков
     expect(calculateEloDelta(500, 900, 1, 32)).toBeGreaterThan(25);
   });
+
+  it('Фаза R1 (Roguelike): артефакты (Сверхконденсатор, Усилитель волн, Крио-щит, Био-контур) и пассивка босса Сифон', () => {
+    const state = createMatch(
+      9001,
+      DEFAULT_CONFIG,
+      undefined,
+      [125, 135],
+      {
+        startHps: [80, 135],
+        relics: [['super_capacitor', 'wave_amp', 'bio_circuit'], ['cryo_shield']],
+        bossModifier: 'siphon',
+      }
+    );
+    const p0 = state.players[0];
+    const p1 = state.players[1];
+
+    // Перенос HP между боями + Сверхконденсатор (+15 всех энергий со старта)
+    expect(p0.hp).toBe(80);
+    expect(p0.maxHp).toBe(125);
+    expect(p0.energy).toEqual({ green: 15, blue: 15, red: 15, yellow: 15 });
+
+    // Био-контур: активация Лечения (+15) даёт ещё +4 HP = +19 HP (80 -> 99)
+    expect(activateAbility(state, 0, 0, 'rl-heal-1').ok).toBe(true);
+    expect(p0.hp).toBe(99);
+
+    // Усилитель волн (+4 к базовым 10 = 14) против Крио-щита (×0.7 -> round(9.8) = 10)
+    applyWaveImpact(state, { id: 1, owner: 0, u: 2.7, pow: 2, dpp: 5, col: 1 });
+    expect(p1.hp).toBe(125);
+
+    // Босс Сифон крадёт по 8 энергии всех цветов при попадании волны по игроку
+    p0.energy = { green: 20, blue: 20, red: 20, yellow: 20 };
+    applyWaveImpact(state, { id: 2, owner: 1, u: 0, pow: 1, dpp: 5, col: 2 });
+    expect(p0.energy).toEqual({ green: 12, blue: 12, red: 12, yellow: 12 });
+  });
 });

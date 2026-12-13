@@ -3,8 +3,15 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import {
   DEFAULT_CONFIG,
+  RELICS,
+  SeededRng,
   calculateEloDelta,
+  generateFloorNodes,
+  generateRewardOptions,
+  generateRunEvent,
+  generateShopItems,
   getLeagueByRating,
+  pickRandomRelics,
   type AbilityRarity,
   type AbilitySlots,
   type BlockSkinId,
@@ -16,6 +23,9 @@ import {
   type LeaderboardEntry,
   type PlayerDailyState,
   type PlayerProfileData,
+  type RelicId,
+  type RoguelikeRunState,
+  type RunMapNode,
 } from '@dual-tetris/core';
 
 export interface TransactionRecord {
@@ -32,6 +42,7 @@ interface PersistedData {
   chestRewards: Record<string, ChestRewardResult>;
   processedRequests: Record<string, boolean>;
   transactions: TransactionRecord[];
+  activeRuns: Record<string, RoguelikeRunState>;
 }
 
 export function createDefaultDailyQuests(): DailyQuestProgress[] {
@@ -72,6 +83,7 @@ export class ProfileStore {
     chestRewards: {},
     processedRequests: {},
     transactions: [],
+    activeRuns: {},
   };
   private filePath: string | null;
   private config: GameConfig;
@@ -94,6 +106,7 @@ export class ProfileStore {
           chestRewards: parsed.chestRewards ?? {},
           processedRequests: parsed.processedRequests ?? {},
           transactions: parsed.transactions ?? [],
+          activeRuns: parsed.activeRuns ?? {},
         };
       } catch {
         // Игнорируем ошибку чтения повреждённого файла
@@ -369,6 +382,314 @@ export class ProfileStore {
       wins: p.stats.wins,
       matches: p.stats.matches,
     }));
+  }
+
+  // ==================== ROGUELIKE CAMPAIGN (PHASE R1) ====================
+
+  public getActiveRun(playerId: string): RoguelikeRunState | null {
+    const run = this.data.activeRuns[playerId];
+    return run ? structuredClone(run) : null;
+  }
+
+  public startRun(playerId: string, requestedAscension?: number): RoguelikeRunState {
+    const profile = this.data.profiles[playerId] ?? this.getOrCreateProfile(playerId);
+    const maxAsc = profile.maxAscension ?? 0;
+    const ascension = Math.max(0, Math.min(maxAsc, requestedAscension ?? maxAsc));
+    const seed = Math.floor(Math.random() * 0x7fffffff) || 1;
+    const rng = new SeededRng(seed);
+    const loadout = this.getMatchAbilitySlots(playerId);
+    const run: RoguelikeRunState = {
+      runId: `run_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+      seed,
+      ascension,
+      floor: 1,
+      maxFloors: 10,
+      phase: 'map',
+      hp: this.config.maxHp,
+      maxHp: this.config.maxHp,
+      credits: 40,
+      relics: [],
+      loadout,
+      nodeChoices: generateFloorNodes(1, ascension, rng),
+      activeNode: null,
+      rewardOptions: [],
+      shopItems: [],
+      activeEvent: null,
+    };
+    this.data.activeRuns[playerId] = run;
+    this.save();
+    return structuredClone(run);
+  }
+
+  public abandonRun(playerId: string): void {
+    delete this.data.activeRuns[playerId];
+    this.save();
+  }
+
+  public chooseRunNode(
+    playerId: string,
+    nodeId: string
+  ):
+    | { ok: true; run: RoguelikeRunState; startBattleNode?: RunMapNode }
+    | { ok: false; errorCode: string } {
+    const run = this.data.activeRuns[playerId];
+    if (!run || run.phase !== 'map') {
+      return { ok: false, errorCode: 'INVALID_RUN_PHASE' };
+    }
+    const node = run.nodeChoices.find((n) => n.id === nodeId);
+    if (!node) {
+      return { ok: false, errorCode: 'NODE_NOT_FOUND' };
+    }
+
+    run.activeNode = node;
+    const rng = new SeededRng(run.seed + run.floor * 7919);
+
+    if (node.type === 'battle' || node.type === 'elite' || node.type === 'boss') {
+      run.phase = 'battle';
+      this.save();
+      return { ok: true, run: structuredClone(run), startBattleNode: node };
+    }
+    if (node.type === 'rest') {
+      run.phase = 'rest';
+      this.save();
+      return { ok: true, run: structuredClone(run) };
+    }
+    if (node.type === 'shop') {
+      run.phase = 'shop';
+      run.shopItems = generateShopItems(run, this.config, rng);
+      this.save();
+      return { ok: true, run: structuredClone(run) };
+    }
+    // event
+    run.phase = 'event';
+    run.activeEvent = generateRunEvent(rng);
+    this.save();
+    return { ok: true, run: structuredClone(run) };
+  }
+
+  private advanceRunToNextFloor(run: RoguelikeRunState): void {
+    run.floor += 1;
+    run.activeNode = null;
+    run.rewardOptions = [];
+    run.shopItems = [];
+    run.activeEvent = null;
+    run.phase = 'map';
+    const rng = new SeededRng(run.seed + run.floor * 3571);
+    run.nodeChoices = generateFloorNodes(run.floor, run.ascension, rng);
+  }
+
+  private grantRelicToRun(run: RoguelikeRunState, relicId: RelicId): void {
+    if (!run.relics.includes(relicId)) {
+      run.relics.push(relicId);
+      if (relicId === 'titan_core') {
+        run.maxHp += 25;
+        run.hp = Math.min(run.maxHp, run.hp + 25);
+      }
+    }
+  }
+
+  public finishRunBattle(
+    playerId: string,
+    won: boolean,
+    remainingHp: number
+  ): { run: RoguelikeRunState; profile: PlayerProfileData } | null {
+    const run = this.data.activeRuns[playerId];
+    if (!run) return null;
+    const profile = this.data.profiles[playerId] ?? this.getOrCreateProfile(playerId);
+    this.ensureProfileFields(profile);
+
+    if (!won) {
+      run.hp = 0;
+      run.phase = 'defeat';
+      const cleared = Math.max(0, run.floor - 1);
+      const metaCoins = 15 + cleared * 12;
+      const metaXp = 15 + cleared * 10;
+      profile.coins += metaCoins;
+      this.addXp(profile, metaXp);
+      this.recordTransaction(playerId, metaCoins, 'roguelike_defeat_reward', run.runId);
+      run.lastSummary = {
+        floorsCleared: cleared,
+        metaCoinsEarned: metaCoins,
+        metaXpEarned: metaXp,
+      };
+      this.save();
+      return { run: structuredClone(run), profile: this.cloneProfile(profile) };
+    }
+
+    // Победа в бою забега
+    run.hp = Math.max(1, Math.min(run.maxHp, Math.round(remainingHp)));
+    const nodeType = run.activeNode?.type ?? 'battle';
+    const creditsGain = nodeType === 'boss' ? 85 : nodeType === 'elite' ? 60 : 38;
+    run.credits += creditsGain;
+
+    // Победа над финальным боссом (этаж 10)!
+    if (run.floor >= run.maxFloors) {
+      run.phase = 'victory';
+      const metaCoins = 200 + run.ascension * 40;
+      const metaXp = 150 + run.ascension * 25;
+      profile.coins += metaCoins;
+      this.addXp(profile, metaXp);
+      let ascUnlocked: number | undefined;
+      const nextAsc = Math.min(10, run.ascension + 1);
+      if (nextAsc > (profile.maxAscension ?? 0)) {
+        profile.maxAscension = nextAsc;
+        ascUnlocked = nextAsc;
+      }
+      this.recordTransaction(playerId, metaCoins, 'roguelike_victory', run.runId);
+      run.lastSummary = {
+        floorsCleared: run.maxFloors,
+        metaCoinsEarned: metaCoins,
+        metaXpEarned: metaXp,
+        ascensionUnlocked: ascUnlocked,
+      };
+      this.save();
+      return { run: structuredClone(run), profile: this.cloneProfile(profile) };
+    }
+
+    // После Босса Акта 1 (этаж 5) дополнительно лечим +40 HP
+    if (run.floor === 5) {
+      run.hp = Math.min(run.maxHp, run.hp + 40);
+    }
+
+    const rng = new SeededRng(run.seed + run.floor * 9973);
+    run.rewardOptions = generateRewardOptions(
+      run,
+      nodeType === 'elite' || nodeType === 'boss',
+      this.config,
+      rng
+    );
+    run.phase = 'reward';
+    this.save();
+    return { run: structuredClone(run), profile: this.cloneProfile(profile) };
+  }
+
+  public chooseRunReward(
+    playerId: string,
+    rewardId: string
+  ): { ok: true; run: RoguelikeRunState } | { ok: false; errorCode: string } {
+    const run = this.data.activeRuns[playerId];
+    if (!run || run.phase !== 'reward') {
+      return { ok: false, errorCode: 'INVALID_RUN_PHASE' };
+    }
+    const opt = run.rewardOptions.find((r) => r.id === rewardId);
+    if (!opt) {
+      return { ok: false, errorCode: 'REWARD_NOT_FOUND' };
+    }
+
+    if (opt.kind === 'relic') {
+      this.grantRelicToRun(run, opt.relicId);
+    } else if (opt.kind === 'upgrade_slot') {
+      const slot = run.loadout[opt.slotIndex];
+      if (slot && slot.abilityId) {
+        slot.level = Math.min(this.config.economy.maxAbilityLevel, (slot.level ?? 1) + 1);
+      }
+    } else if (opt.kind === 'replace_slot') {
+      run.loadout[opt.slotIndex] = { abilityId: opt.abilityId, level: opt.level };
+    } else if (opt.kind === 'heal') {
+      run.hp = Math.min(run.maxHp, run.hp + opt.amount);
+    }
+
+    this.advanceRunToNextFloor(run);
+    this.save();
+    return { ok: true, run: structuredClone(run) };
+  }
+
+  public performRunRest(
+    playerId: string,
+    action: 'heal' | 'upgrade',
+    slotIndex?: number
+  ): { ok: true; run: RoguelikeRunState } | { ok: false; errorCode: string } {
+    const run = this.data.activeRuns[playerId];
+    if (!run || run.phase !== 'rest') {
+      return { ok: false, errorCode: 'INVALID_RUN_PHASE' };
+    }
+    if (action === 'heal') {
+      const healAmt = Math.round(run.maxHp * 0.4);
+      run.hp = Math.min(run.maxHp, run.hp + healAmt);
+    } else {
+      const idx = slotIndex ?? 0;
+      const slot = run.loadout[idx];
+      if (!slot || !slot.abilityId) {
+        return { ok: false, errorCode: 'EMPTY_SLOT' };
+      }
+      slot.level = Math.min(this.config.economy.maxAbilityLevel, (slot.level ?? 1) + 1);
+    }
+    this.advanceRunToNextFloor(run);
+    this.save();
+    return { ok: true, run: structuredClone(run) };
+  }
+
+  public buyRunShopItem(
+    playerId: string,
+    itemId: string
+  ): { ok: true; run: RoguelikeRunState } | { ok: false; errorCode: string } {
+    const run = this.data.activeRuns[playerId];
+    if (!run || run.phase !== 'shop') {
+      return { ok: false, errorCode: 'INVALID_RUN_PHASE' };
+    }
+    const item = run.shopItems.find((i) => i.id === itemId && !i.bought);
+    if (!item) {
+      return { ok: false, errorCode: 'ITEM_NOT_FOUND' };
+    }
+    if (run.credits < item.price) {
+      return { ok: false, errorCode: 'NOT_ENOUGH_CREDITS' };
+    }
+    run.credits -= item.price;
+    item.bought = true;
+
+    if (item.kind === 'relic' && item.relicId) {
+      this.grantRelicToRun(run, item.relicId);
+    } else if (item.kind === 'upgrade_slot' && item.slotIndex !== undefined) {
+      const slot = run.loadout[item.slotIndex];
+      if (slot && slot.abilityId) {
+        slot.level = Math.min(this.config.economy.maxAbilityLevel, (slot.level ?? 1) + 1);
+      }
+    } else if (item.kind === 'heal' && item.healAmount) {
+      run.hp = Math.min(run.maxHp, run.hp + item.healAmount);
+    }
+    this.save();
+    return { ok: true, run: structuredClone(run) };
+  }
+
+  public leaveRunShop(
+    playerId: string
+  ): { ok: true; run: RoguelikeRunState } | { ok: false; errorCode: string } {
+    const run = this.data.activeRuns[playerId];
+    if (!run || run.phase !== 'shop') {
+      return { ok: false, errorCode: 'INVALID_RUN_PHASE' };
+    }
+    this.advanceRunToNextFloor(run);
+    this.save();
+    return { ok: true, run: structuredClone(run) };
+  }
+
+  public chooseRunEvent(
+    playerId: string,
+    choiceId: string
+  ): { ok: true; run: RoguelikeRunState } | { ok: false; errorCode: string } {
+    const run = this.data.activeRuns[playerId];
+    if (!run || run.phase !== 'event' || !run.activeEvent) {
+      return { ok: false, errorCode: 'INVALID_RUN_PHASE' };
+    }
+    const rng = new SeededRng(run.seed + run.floor * 12347);
+    if (choiceId === 'sacrifice_hp_for_relic') {
+      run.hp = Math.max(1, run.hp - 20);
+      const pick = pickRandomRelics(run.relics, 1, rng)[0];
+      if (pick) this.grantRelicToRun(run, pick);
+    } else if (choiceId === 'safe_credits') {
+      run.credits += 45;
+    } else if (choiceId === 'upgrade_random_slot') {
+      const idx = rng.nextInt(0, 3);
+      const slot = run.loadout[idx];
+      if (slot && slot.abilityId) {
+        slot.level = Math.min(this.config.economy.maxAbilityLevel, (slot.level ?? 1) + 1);
+      }
+    } else if (choiceId === 'heal_safe') {
+      run.hp = Math.min(run.maxHp, run.hp + 30);
+    }
+    this.advanceRunToNextFloor(run);
+    this.save();
+    return { ok: true, run: structuredClone(run) };
   }
 
   public consumeBossAttempt(
@@ -805,6 +1126,7 @@ export class ProfileStore {
       loadout: [...p.loadout],
       ownedSkins: [...(p.ownedSkins ?? ['classic'])],
       equippedSkin: p.equippedSkin ?? 'classic',
+      maxAscension: p.maxAscension ?? 0,
       stats: {
         ...p.stats,
         abilityUsage: { ...(p.stats.abilityUsage ?? {}) },

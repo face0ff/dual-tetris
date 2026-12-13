@@ -1,6 +1,7 @@
 import {
+  BOSS_MODIFIERS,
   DEFAULT_CONFIG,
-  PROTOCOL_VERSION,
+  RELICS,
   fits,
   getGhostY,
   getLeagueByRating,
@@ -20,6 +21,7 @@ import {
   type OpenChallengeInfo,
   type PieceShape,
   type PlayerProfileData,
+  type RoguelikeRunState,
   type RoomPlayerInfo,
   type RoomState,
   type ServerMessage,
@@ -204,6 +206,17 @@ const screenTutorial = document.getElementById('screen-tutorial')!;
 const btnCloseTutorial = document.getElementById('btn-close-tutorial') as HTMLButtonElement;
 const btnTutorialOk = document.getElementById('btn-tutorial-ok') as HTMLButtonElement;
 
+const btnOpenRun = document.getElementById('btn-open-run') as HTMLButtonElement;
+const screenRun = document.getElementById('screen-run')!;
+const btnCloseRun = document.getElementById('btn-close-run') as HTMLButtonElement;
+const runHeaderTitleEl = document.getElementById('run-header-title')!;
+const runStatusBarEl = document.getElementById('run-status-bar')!;
+const runFloorDotsEl = document.getElementById('run-floor-dots')!;
+const runRelicsBarEl = document.getElementById('run-relics-bar')!;
+const runLoadoutBarEl = document.getElementById('run-loadout-bar')!;
+const runBodyEl = document.getElementById('run-body')!;
+const runFooterEl = document.getElementById('run-footer')!;
+
 // Состояние клиента
 let ws: WebSocket | null = null;
 let config: GameConfig = DEFAULT_CONFIG;
@@ -243,6 +256,8 @@ if (!myPlayerId) {
 }
 let myAvatar = localStorage.getItem('dual_tetris_avatar') ?? '👾';
 let myProfile: PlayerProfileData | null = null;
+let activeRun: RoguelikeRunState | null = null;
+let inRoguelikeBattle = false;
 let selectedLoadoutSlotIdx = 0;
 
 btnAvatar.textContent = myAvatar;
@@ -315,6 +330,305 @@ btnHelp.addEventListener('click', () => {
 });
 btnCloseTutorial.addEventListener('click', closeTutorial);
 btnTutorialOk.addEventListener('click', closeTutorial);
+
+function renderRunUI(): void {
+  const isEn = getLang() === 'en';
+  runHeaderTitleEl.textContent = isEn ? '🌌 NEON RUN (ROGUELIKE)' : '🌌 НЕОНОВЫЙ ЗАБЕГ';
+  runBodyEl.innerHTML = '';
+  runFooterEl.innerHTML = '';
+
+  if (!activeRun) {
+    runStatusBarEl.innerHTML = `<span>${isEn ? '10 Floors · 2 Acts · 2 Unique Bosses' : '10 этажей · 2 Акта · 2 уникальных Босса'}</span>`;
+    runFloorDotsEl.innerHTML = '';
+    runRelicsBarEl.innerHTML = '';
+    runLoadoutBarEl.innerHTML = '';
+    const maxAsc = myProfile?.maxAscension ?? 0;
+    const intro = document.createElement('div');
+    intro.className = 'rules-box';
+    intro.innerHTML = isEn
+      ? `<b>Bring your 4 equipped abilities</b> into a 10-floor Roguelike Run!<br>• Choose branching paths (Battles, Elites, Cyber Market, Events, Repair Bays)<br>• Collect <b>12 passive Relics</b> for wild synergies<br>• HP carries over between battles. Defeat 2 unique Act Bosses!<br><br>Unlocked Ascension: <b>${maxAsc}</b>`
+      : `<b>Возьми свои 4 способности из колоды</b> в забег на 10 этажей!<br>• Выбирай путь на развилках (Бои, Элиты, Кибер-рынок, События, Ремонт)<br>• Собирай <b>12 пассивных Артефактов</b> для мощных синергий<br>• HP переносится между боями. Победи 2 уникальных Боссов!<br><br>Открытый уровень Угрозы (Ascension): <b>${maxAsc}</b>`;
+    runBodyEl.append(intro);
+
+    const startBtn = document.createElement('button');
+    startBtn.className = 'btn btn-primary';
+    startBtn.style.background = 'linear-gradient(135deg,#8b5cf6,#ec4899)';
+    startBtn.textContent = isEn ? '🚀 Start New Run' : '🚀 Начать новый забег';
+    startBtn.addEventListener('click', () => {
+      connectWebSocket(() => {
+        sendMsg({ type: 'start_run', ascension: maxAsc });
+      });
+    });
+    runBodyEl.append(startBtn);
+    return;
+  }
+
+  const run = activeRun;
+  const act = run.floor <= 5 ? 1 : 2;
+  runStatusBarEl.innerHTML = `
+    <span style="color:#c084fc">${isEn ? 'Act' : 'Акт'} ${act} · ${run.floor}/${run.maxFloors}</span>
+    <span style="color:#4ade80">❤️ ${run.hp}/${run.maxHp}</span>
+    <span style="color:#fde047">💳 ${run.credits}</span>
+    ${run.ascension > 0 ? `<span style="color:#fb7185">🔥 A${run.ascension}</span>` : ''}
+  `;
+
+  // Прогресс этажей 1..10
+  runFloorDotsEl.innerHTML = '';
+  for (let f = 1; f <= run.maxFloors; f++) {
+    const dot = document.createElement('div');
+    const isBoss = f === 5 || f === 10;
+    const done = f < run.floor || run.phase === 'victory';
+    const cur = f === run.floor && run.phase !== 'victory';
+    dot.style.cssText = `flex:1;height:18px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;border:1px solid ${cur ? '#facc15' : done ? '#22c55e' : '#334155'};background:${cur ? 'rgba(250,204,21,0.22)' : done ? 'rgba(34,197,94,0.2)' : '#0f172a'};color:${cur ? '#fde047' : done ? '#4ade80' : '#64748b'}`;
+    dot.textContent = isBoss ? '👑' : `${f}`;
+    runFloorDotsEl.append(dot);
+  }
+
+  // Артефакты забега
+  runRelicsBarEl.innerHTML = '';
+  if (run.relics.length === 0) {
+    runRelicsBarEl.innerHTML = `<span style="font-size:11px;color:#64748b">${isEn ? 'Relics: none yet (defeat Elites or visit Market)' : 'Артефакты: пока нет (побеждай Элит или зайди на Рынок)'}</span>`;
+  } else {
+    for (const rid of run.relics) {
+      const r = RELICS[rid];
+      if (!r) continue;
+      const pill = document.createElement('span');
+      pill.className = 'badge badge-ready';
+      pill.style.background = 'rgba(139,92,246,0.22)';
+      pill.style.color = '#e9d5ff';
+      pill.title = isEn ? r.descriptionEn : r.description;
+      pill.textContent = `${r.icon} ${isEn ? r.nameEn : r.name}`;
+      runRelicsBarEl.append(pill);
+    }
+  }
+
+  // Текущая колода забега
+  runLoadoutBarEl.innerHTML = '';
+  run.loadout.forEach((slot, idx) => {
+    const def = slot.abilityId ? config.abilities[slot.abilityId] : null;
+    const chip = document.createElement('div');
+    chip.className = 'slot-chip';
+    chip.style.cursor = 'default';
+    if (def) {
+      chip.style.borderColor = COL[def.color];
+      const nm = getAbilityDisplayName(def.id, def.name);
+      chip.innerHTML = `<div style="color:${COL[def.color]}">[${idx + 1}] ${nm}</div><div style="font-size:10px;color:#fde047">★${slot.level ?? 1}</div>`;
+    } else {
+      chip.textContent = `[${idx + 1}] —`;
+    }
+    runLoadoutBarEl.append(chip);
+  });
+
+  // Содержимое по фазе забега
+  if (run.phase === 'map') {
+    const lbl = document.createElement('div');
+    lbl.className = 'field-label';
+    lbl.textContent = isEn ? `Choose your path on Floor ${run.floor}:` : `Выбери путь на этаже ${run.floor}:`;
+    runBodyEl.append(lbl);
+
+    for (const node of run.nodeChoices) {
+      const btn = document.createElement('button');
+      btn.className =
+        node.type === 'boss'
+          ? 'btn btn-danger'
+          : node.type === 'elite'
+            ? 'btn btn-blue'
+            : 'btn btn-secondary';
+      btn.style.cssText = 'flex-direction:column;align-items:flex-start;text-align:left;padding:12px 14px;gap:4px';
+      const title = isEn ? node.titleEn : node.title;
+      let sub = '';
+      if (node.bossModifier) {
+        const bm = BOSS_MODIFIERS[node.bossModifier];
+        sub = `${bm.icon} ${isEn ? bm.descriptionEn : bm.description} (${node.enemyMaxHp} HP)`;
+      } else if (node.enemyMaxHp) {
+        sub = `${isEn ? 'Enemy HP' : 'Здоровье врага'}: ${node.enemyMaxHp} HP`;
+      }
+      btn.innerHTML = `<div style="font-size:14px;font-weight:800">${title}</div>${sub ? `<div style="font-size:11.5px;color:#cbd5e1;font-weight:500">${sub}</div>` : ''}`;
+      btn.addEventListener('click', () => {
+        if (node.type === 'battle' || node.type === 'elite' || node.type === 'boss') {
+          inRoguelikeBattle = true;
+        }
+        sendMsg({ type: 'choose_run_node', nodeId: node.id });
+      });
+      runBodyEl.append(btn);
+    }
+
+    const abandonBtn = document.createElement('button');
+    abandonBtn.className = 'btn btn-danger';
+    abandonBtn.style.cssText = 'flex:1;padding:8px;font-size:12px';
+    abandonBtn.textContent = isEn ? 'Abandon Run' : 'Сбросить забег';
+    abandonBtn.addEventListener('click', () => {
+      sendMsg({ type: 'abandon_run' });
+    });
+    runFooterEl.append(abandonBtn);
+  } else if (run.phase === 'reward') {
+    const lbl = document.createElement('div');
+    lbl.className = 'field-label';
+    lbl.style.color = '#4ade80';
+    lbl.textContent = isEn ? '🏆 Victory! Choose 1 reward:' : '🏆 Победа! Выбери 1 награду:';
+    runBodyEl.append(lbl);
+
+    for (const opt of run.rewardOptions) {
+      const btn = document.createElement('button');
+      btn.className = 'btn btn-secondary';
+      btn.style.cssText = 'flex-direction:column;align-items:flex-start;text-align:left;padding:11px 13px;gap:3px;border-color:#38bdf8';
+      if (opt.kind === 'relic') {
+        const r = RELICS[opt.relicId];
+        btn.style.borderColor = '#c084fc';
+        btn.innerHTML = `<div style="font-size:14px;font-weight:800;color:#e9d5ff">${r.icon} ${isEn ? 'Relic' : 'Артефакт'}: ${isEn ? r.nameEn : r.name}</div><div style="font-size:11.5px;color:#cbd5e1;font-weight:500">${isEn ? r.descriptionEn : r.description}</div>`;
+      } else if (opt.kind === 'upgrade_slot') {
+        const def = config.abilities[opt.abilityId];
+        const nm = def ? getAbilityDisplayName(def.id, def.name) : opt.abilityId;
+        btn.innerHTML = `<div style="font-size:14px;font-weight:800;color:#fde047">⬆️ ${isEn ? 'Upgrade' : 'Улучшить'} [${opt.slotIndex + 1}] ${nm} → ★${opt.nextLevel}</div><div style="font-size:11.5px;color:#cbd5e1;font-weight:500">${isEn ? '+10% ability power for this run' : '+10% к силе способности на весь забег'}</div>`;
+      } else if (opt.kind === 'replace_slot') {
+        const def = config.abilities[opt.abilityId];
+        const nm = def ? getAbilityDisplayName(def.id, def.name) : opt.abilityId;
+        btn.innerHTML = `<div style="font-size:14px;font-weight:800;color:${def ? COL[def.color] : '#fff'}">✨ ${isEn ? 'Equip in Slot' : 'В слот'} [${opt.slotIndex + 1}]: ${nm} ★${opt.level}</div><div style="font-size:11.5px;color:#cbd5e1;font-weight:500">${def?.description ?? ''}</div>`;
+      } else {
+        btn.style.borderColor = '#22c55e';
+        btn.innerHTML = `<div style="font-size:14px;font-weight:800;color:#4ade80">💚 ${isEn ? 'Repair Hull' : 'Восстановить HP'}: +${opt.amount} HP</div>`;
+      }
+      btn.addEventListener('click', () => {
+        sendMsg({ type: 'choose_run_reward', rewardId: opt.id });
+        sfx.coin();
+      });
+      runBodyEl.append(btn);
+    }
+  } else if (run.phase === 'rest') {
+    const healBtn = document.createElement('button');
+    healBtn.className = 'btn btn-primary';
+    healBtn.textContent = isEn
+      ? `💚 Repair +${Math.round(run.maxHp * 0.4)} HP`
+      : `💚 Восстановить +${Math.round(run.maxHp * 0.4)} HP`;
+    healBtn.addEventListener('click', () => {
+      sendMsg({ type: 'run_rest_action', action: 'heal' });
+      sfx.heal();
+    });
+    runBodyEl.append(healBtn);
+
+    const lbl = document.createElement('div');
+    lbl.className = 'field-label';
+    lbl.textContent = isEn ? 'Or upgrade 1 ability slot (+1 Lv):' : 'Или улучши 1 способность (+1 Ур.):';
+    runBodyEl.append(lbl);
+
+    const upgRow = document.createElement('div');
+    upgRow.className = 'chest-grid';
+    run.loadout.forEach((slot, idx) => {
+      const def = slot.abilityId ? config.abilities[slot.abilityId] : null;
+      if (!def) return;
+      const b = document.createElement('button');
+      b.className = 'btn btn-secondary';
+      b.style.fontSize = '12px';
+      b.textContent = `⬆️ [${idx + 1}] ${getAbilityDisplayName(def.id, def.name)} ★${slot.level ?? 1}`;
+      b.addEventListener('click', () => {
+        sendMsg({ type: 'run_rest_action', action: 'upgrade', slotIndex: idx });
+        sfx.ability();
+      });
+      upgRow.append(b);
+    });
+    runBodyEl.append(upgRow);
+  } else if (run.phase === 'shop') {
+    const lbl = document.createElement('div');
+    lbl.className = 'field-label';
+    lbl.textContent = isEn ? '🛒 Cyber Market (spend run credits):' : '🛒 Кибер-рынок (трать кредиты забега):';
+    runBodyEl.append(lbl);
+
+    for (const item of run.shopItems) {
+      const row = document.createElement('div');
+      row.className = 'ability-item';
+      let title = '';
+      let desc = '';
+      if (item.kind === 'relic' && item.relicId) {
+        const r = RELICS[item.relicId];
+        title = `${r.icon} ${isEn ? r.nameEn : r.name}`;
+        desc = isEn ? r.descriptionEn : r.description;
+      } else if (item.kind === 'upgrade_slot' && item.abilityId) {
+        const def = config.abilities[item.abilityId];
+        title = `⬆️ [${(item.slotIndex ?? 0) + 1}] ${def ? getAbilityDisplayName(def.id, def.name) : item.abilityId}`;
+        desc = isEn ? '+1 Level for this run' : '+1 Уровень на весь забег';
+      } else {
+        title = `💚 +${item.healAmount ?? 35} HP`;
+        desc = isEn ? 'Instant repair' : 'Мгновенное лечение';
+      }
+      row.innerHTML = `<div style="flex:1"><div style="font-weight:800;font-size:13px">${title}</div><div style="font-size:11px;color:#94a3b8">${desc}</div></div>`;
+      const buyBtn = document.createElement('button');
+      buyBtn.className = item.bought ? 'btn btn-secondary' : 'btn btn-blue';
+      buyBtn.style.cssText = 'padding:7px 10px;font-size:12px';
+      buyBtn.disabled = item.bought || run.credits < item.price;
+      buyBtn.textContent = item.bought ? '✓' : `💳 ${item.price}`;
+      buyBtn.addEventListener('click', () => {
+        sendMsg({ type: 'run_shop_buy', itemId: item.id });
+        sfx.coin();
+      });
+      row.append(buyBtn);
+      runBodyEl.append(row);
+    }
+
+    const leaveBtn = document.createElement('button');
+    leaveBtn.className = 'btn btn-primary';
+    leaveBtn.style.flex = '1';
+    leaveBtn.textContent = isEn ? 'Next Floor →' : 'Дальше по карте →';
+    leaveBtn.addEventListener('click', () => {
+      sendMsg({ type: 'run_shop_leave' });
+    });
+    runFooterEl.append(leaveBtn);
+  } else if (run.phase === 'event' && run.activeEvent) {
+    const ev = run.activeEvent;
+    const box = document.createElement('div');
+    box.className = 'rules-box';
+    box.innerHTML = `<div style="font-weight:800;font-size:15px;margin-bottom:6px">${isEn ? ev.titleEn : ev.title}</div><div>${isEn ? ev.textEn : ev.text}</div>`;
+    runBodyEl.append(box);
+
+    for (const ch of ev.choices) {
+      const b = document.createElement('button');
+      b.className = 'btn btn-blue';
+      b.textContent = isEn ? ch.labelEn : ch.label;
+      b.addEventListener('click', () => {
+        sendMsg({ type: 'run_event_choice', choiceId: ch.id });
+        sfx.ability();
+      });
+      runBodyEl.append(b);
+    }
+  } else if (run.phase === 'victory' || run.phase === 'defeat') {
+    const isWin = run.phase === 'victory';
+    const sum = run.lastSummary;
+    const banner = document.createElement('div');
+    banner.className = 'reward-banner chest-pop';
+    banner.innerHTML = `
+      <div style="font-size:22px;font-weight:900;color:${isWin ? '#4ade80' : '#fb7185'}">
+        ${isWin ? (isEn ? '👑 RUN CLEARED!' : '👑 ЗАБЕГ ПРОЙДЕН!') : isEn ? '💀 RUN ENDED' : '💀 ЗАБЕГ ОКОНЧЕН'}
+      </div>
+      <div style="font-size:13px;color:#cbd5e1;margin-top:6px">
+        ${isEn ? 'Floors cleared' : 'Пройдено этажей'}: <b>${sum?.floorsCleared ?? run.floor}/${run.maxFloors}</b>
+      </div>
+      <div style="font-size:15px;font-weight:800;color:#fde047;margin-top:6px">
+        +${sum?.metaCoinsEarned ?? 0} 🪙 • +${sum?.metaXpEarned ?? 0} XP
+      </div>
+      ${sum?.ascensionUnlocked ? `<div style="font-size:13px;color:#c084fc;margin-top:4px">🔥 ${isEn ? 'Unlocked Ascension' : 'Открыт уровень Угрозы'}: ${sum.ascensionUnlocked}!</div>` : ''}
+    `;
+    runBodyEl.append(banner);
+
+    const restartBtn = document.createElement('button');
+    restartBtn.className = 'btn btn-primary';
+    restartBtn.style.background = 'linear-gradient(135deg,#8b5cf6,#ec4899)';
+    restartBtn.textContent = isEn ? '🔄 Start New Run' : '🔄 Новый забег';
+    restartBtn.addEventListener('click', () => {
+      sendMsg({ type: 'start_run', ascension: myProfile?.maxAscension ?? 0 });
+    });
+    runBodyEl.append(restartBtn);
+  }
+}
+
+btnOpenRun.addEventListener('click', () => {
+  connectWebSocket(() => {
+    sendMsg({ type: 'get_run_state' });
+  });
+  renderRunUI();
+  screenRun.classList.remove('hidden');
+});
+btnCloseRun.addEventListener('click', () => {
+  screenRun.classList.add('hidden');
+});
 
 // Определяем LAN IP сервера, чтобы ссылка работала с телефона в домашнем Wi-Fi
 fetch('/api/network-info')
@@ -1321,6 +1635,18 @@ function connectWebSocket(onOpen?: () => void): void {
       return;
     }
 
+    if (msg.type === 'run_state') {
+      activeRun = msg.run;
+      renderRunUI();
+      if (activeRun && activeRun.phase !== 'battle' && inRoguelikeBattle) {
+        inRoguelikeBattle = false;
+        roomState = 'home';
+        updateScreens();
+        screenRun.classList.remove('hidden');
+      }
+      return;
+    }
+
     if (msg.type === 'arena_state') {
       renderArenaUI(msg.challenges, msg.onlinePlayers);
       return;
@@ -1435,6 +1761,7 @@ function connectWebSocket(onOpen?: () => void): void {
       screenMatchmaking.classList.add('hidden');
       screenStats.classList.add('hidden');
       screenIncomingDuel.classList.add('hidden');
+      screenRun.classList.add('hidden');
       mmSearching = false;
       sfx.startMusic();
       platform.gameplayStart();
@@ -1487,6 +1814,21 @@ function connectWebSocket(onOpen?: () => void): void {
     }
 
     if (msg.type === 'match_end') {
+      sfx.stopMusic();
+      platform.gameplayStop();
+      if (msg.winner === youIndex) sfx.win();
+      else if (msg.winner !== null) sfx.lose();
+
+      // В Roguelike-забеге возвращаемся сразу на экран наград/итога забега
+      if (inRoguelikeBattle) {
+        inRoguelikeBattle = false;
+        roomState = 'home';
+        updateScreens();
+        renderRunUI();
+        screenRun.classList.remove('hidden');
+        return;
+      }
+
       roomState = 'finished';
       updateScreens();
 
@@ -1508,10 +1850,6 @@ function connectWebSocket(onOpen?: () => void): void {
         rewardHtml += `<div style="font-size:13px;color:#4ade80;margin-top:4px">🪵 Трофей Босса Дня: ${bDef ? bDef.name : msg.bonusChestReward.abilityId} (Ур.${msg.bonusChestReward.newLevel})!</div>`;
       }
       resultCoinsEarnedEl.innerHTML = rewardHtml;
-      sfx.stopMusic();
-      platform.gameplayStop();
-      if (msg.winner === youIndex) sfx.win();
-      else if (msg.winner !== null) sfx.lose();
 
       if (msg.winner === null) {
         resultTitleEl.textContent = S.draw;

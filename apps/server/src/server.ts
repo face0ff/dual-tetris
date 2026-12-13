@@ -16,11 +16,13 @@ import {
   getLeagueByRating,
   stepMatch,
   type AbilitySlots,
+  type BossModifierId,
   type BotDifficulty,
   type GameConfig,
   type MatchState,
   type OnlinePlayerInfo,
   type OpenChallengeInfo,
+  type RelicId,
   type RoomPlayerInfo,
   type RoomState,
   type ServerMessage,
@@ -62,6 +64,13 @@ interface Room {
   bot: BotController | null;
   botDifficulty?: BotDifficulty;
   isRanked?: boolean;
+  isRoguelike?: boolean;
+  roguelikePlayerLoadout?: AbilitySlots;
+  roguelikePlayerHp?: number;
+  roguelikePlayerMaxHp?: number;
+  roguelikePlayerRelics?: RelicId[];
+  roguelikeEnemyMaxHp?: number;
+  roguelikeBossModifier?: BossModifierId;
   bet: number;
   betReserved: [boolean, boolean];
   countdownRemainingSec: number;
@@ -265,7 +274,10 @@ export function createDualTetrisServer(
     }
 
     const seed = Math.floor(Math.random() * 0x7fffffff) || 1;
-    const p0Slots = store.getMatchAbilitySlots(room.players[0]?.playerId);
+    const p0Slots =
+      room.isRoguelike && room.roguelikePlayerLoadout
+        ? room.roguelikePlayerLoadout
+        : store.getMatchAbilitySlots(room.players[0]?.playerId);
     let p1Slots = store.getMatchAbilitySlots(room.players[1]?.playerId);
     let p1MaxHp = room.config.maxHp;
 
@@ -274,18 +286,26 @@ export function createDualTetrisServer(
       const diffProfile = room.config.bot.difficulties?.[diff];
       if (diffProfile) {
         p1Slots = diffProfile.loadout.map((s) => ({ ...s })) as AbilitySlots;
-        p1MaxHp = diffProfile.maxHp;
+        p1MaxHp = room.roguelikeEnemyMaxHp ?? diffProfile.maxHp;
       }
       room.bot = new BotController(1, seed, diff);
     } else {
       room.bot = null;
     }
 
+    const p0MaxHp = room.roguelikePlayerMaxHp ?? room.config.maxHp;
     room.match = createMatch(
       seed,
       room.config,
       [p0Slots, p1Slots],
-      [room.config.maxHp, p1MaxHp]
+      [p0MaxHp, p1MaxHp],
+      room.isRoguelike
+        ? {
+            startHps: [room.roguelikePlayerHp ?? p0MaxHp, p1MaxHp],
+            relics: [room.roguelikePlayerRelics ?? [], []],
+            bossModifier: room.roguelikeBossModifier,
+          }
+        : undefined
     );
     room.state = 'playing';
     room.paused = false;
@@ -595,6 +615,166 @@ export function createDualTetrisServer(
           online: playerIdToSocket.has(e.playerId),
         }));
         send(ws, { type: 'leaderboard', entries });
+        return;
+      }
+
+      // ==================== ROGUELIKE WS HANDLERS ====================
+      if (msg.type === 'get_run_state') {
+        const pid = socketToPlayerId.get(ws);
+        send(ws, { type: 'run_state', run: pid ? store.getActiveRun(pid) : null });
+        return;
+      }
+
+      if (msg.type === 'start_run') {
+        const pid = socketToPlayerId.get(ws);
+        if (!pid) {
+          send(ws, { type: 'error', code: 'PROFILE_NOT_FOUND' });
+          return;
+        }
+        const run = store.startRun(pid, msg.ascension);
+        send(ws, { type: 'run_state', run });
+        return;
+      }
+
+      if (msg.type === 'abandon_run') {
+        const pid = socketToPlayerId.get(ws);
+        if (pid) store.abandonRun(pid);
+        send(ws, { type: 'run_state', run: null });
+        return;
+      }
+
+      if (msg.type === 'choose_run_node') {
+        const pid = socketToPlayerId.get(ws);
+        if (!pid) return;
+        const res = store.chooseRunNode(pid, msg.nodeId);
+        if (!res.ok) {
+          send(ws, { type: 'error', code: res.errorCode });
+          return;
+        }
+        send(ws, { type: 'run_state', run: res.run });
+
+        if (res.startBattleNode) {
+          const node = res.startBattleNode;
+          removeChallengesBySocket(ws);
+          removeFromMatchmaking(ws);
+          detachSocket(ws, true);
+
+          const prof = store.getOrCreateProfile(pid);
+          const code = generateRoomCode(new Set(rooms.keys()));
+          const slot0: PlayerSlot = {
+            index: 0,
+            playerId: pid,
+            name: prof.name,
+            sessionToken: crypto.randomBytes(16).toString('hex'),
+            ws,
+            ready: true,
+            connected: true,
+            isBot: false,
+            rematchVote: false,
+            disconnectedAt: null,
+            inputTimestamps: [],
+          };
+          const slot1: PlayerSlot = {
+            index: 1,
+            name: node.enemyName ?? 'Босс',
+            sessionToken: 'bot',
+            ws: null,
+            ready: true,
+            connected: true,
+            isBot: true,
+            rematchVote: false,
+            disconnectedAt: null,
+            inputTimestamps: [],
+          };
+          const room: Room = {
+            code,
+            state: 'lobby',
+            players: [slot0, slot1],
+            match: null,
+            bot: null,
+            botDifficulty: node.enemyDifficulty ?? 'medium',
+            isRanked: false,
+            isRoguelike: true,
+            roguelikePlayerLoadout: res.run.loadout,
+            roguelikePlayerHp: res.run.hp,
+            roguelikePlayerMaxHp: res.run.maxHp,
+            roguelikePlayerRelics: res.run.relics,
+            roguelikeEnemyMaxHp: node.enemyMaxHp ?? 100,
+            roguelikeBossModifier: node.bossModifier,
+            bet: 0,
+            betReserved: [false, false],
+            countdownRemainingSec: 0,
+            paused: false,
+            pauseRemainingSec: 0,
+            lastActivityAt: Date.now(),
+            tickCounter: 0,
+            dirtySnapshot: false,
+            config,
+          };
+          rooms.set(code, room);
+          socketToRoom.set(ws, { room, playerIndex: 0 });
+          startMatchInRoom(room);
+        }
+        return;
+      }
+
+      if (msg.type === 'choose_run_reward') {
+        const pid = socketToPlayerId.get(ws);
+        if (!pid) return;
+        const res = store.chooseRunReward(pid, msg.rewardId);
+        if (!res.ok) {
+          send(ws, { type: 'error', code: res.errorCode });
+          return;
+        }
+        send(ws, { type: 'run_state', run: res.run });
+        return;
+      }
+
+      if (msg.type === 'run_rest_action') {
+        const pid = socketToPlayerId.get(ws);
+        if (!pid) return;
+        const res = store.performRunRest(pid, msg.action, msg.slotIndex);
+        if (!res.ok) {
+          send(ws, { type: 'error', code: res.errorCode });
+          return;
+        }
+        send(ws, { type: 'run_state', run: res.run });
+        return;
+      }
+
+      if (msg.type === 'run_shop_buy') {
+        const pid = socketToPlayerId.get(ws);
+        if (!pid) return;
+        const res = store.buyRunShopItem(pid, msg.itemId);
+        if (!res.ok) {
+          send(ws, { type: 'error', code: res.errorCode, message: 'Недостаточно кредитов забега!' });
+          return;
+        }
+        send(ws, { type: 'run_state', run: res.run });
+        return;
+      }
+
+      if (msg.type === 'run_shop_leave') {
+        const pid = socketToPlayerId.get(ws);
+        if (!pid) return;
+        const res = store.leaveRunShop(pid);
+        if (!res.ok) {
+          send(ws, { type: 'error', code: res.errorCode });
+          return;
+        }
+        send(ws, { type: 'run_state', run: res.run });
+        return;
+      }
+
+      if (msg.type === 'run_event_choice') {
+        const pid = socketToPlayerId.get(ws);
+        if (!pid) return;
+        const res = store.chooseRunEvent(pid, msg.choiceId);
+        if (!res.ok) {
+          send(ws, { type: 'error', code: res.errorCode });
+          return;
+        }
+        send(ws, { type: 'run_state', run: res.run });
         return;
       }
 
@@ -1464,6 +1644,28 @@ export function createDualTetrisServer(
         if (room.match.finished) {
           room.state = 'finished';
           const isBotMatch = Boolean(room.players[1]?.isBot);
+
+          if (room.isRoguelike && room.players[0]?.playerId) {
+            const won = room.match.winner === 0;
+            const runFinish = store.finishRunBattle(
+              room.players[0].playerId,
+              won,
+              room.match.players[0].hp
+            );
+            if (runFinish) {
+              send(room.players[0].ws, { type: 'profile', profile: runFinish.profile });
+              send(room.players[0].ws, { type: 'run_state', run: runFinish.run });
+            }
+            send(room.players[0].ws, {
+              type: 'match_end',
+              winner: room.match.winner,
+              reason: room.match.endReason ?? 'ko',
+              hp: [room.match.players[0].hp, room.match.players[1].hp],
+            });
+            broadcastRoomState(room);
+            continue;
+          }
+
           const {
             coinsEarned,
             xpEarned,

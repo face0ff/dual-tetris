@@ -556,4 +556,50 @@ describe('Интеграционные и нагрузочные тесты се
     c1.close();
     c2.close();
   });
+
+  it('Фаза R1 (Roguelike) по WebSocket: старт забега, выбор узла боя, перенос HP, выбор награды и переход на 2-й этаж', async () => {
+    server = createDualTetrisServer();
+    const port = await server.listen(0, '127.0.0.1');
+    const c1 = await TestWsClient.connect(port);
+
+    c1.send({ type: 'auth_profile', playerId: 'rl_player_1', name: 'Рейдер' });
+    await c1.waitFor('profile');
+
+    // 1. Старт забега
+    c1.send({ type: 'start_run' });
+    const runStart = await c1.waitFor('run_state', (m) => m.run !== null);
+    expect(runStart.run!.floor).toBe(1);
+    expect(runStart.run!.phase).toBe('map');
+    const battleNode = runStart.run!.nodeChoices.find((n) => n.type === 'battle')!;
+    expect(battleNode).toBeDefined();
+
+    // 2. Вход в боевой узел
+    c1.messages.length = 0;
+    c1.send({ type: 'choose_run_node', nodeId: battleNode.id });
+    const roomMsg = await c1.waitFor('room');
+    await c1.waitFor('match_start');
+
+    // Симулируем победу игрока с остатком 77 HP
+    const activeRoom = server.rooms.get(roomMsg.code)!;
+    activeRoom.match!.players[0].hp = 77;
+    activeRoom.match!.players[1].hp = 0;
+
+    const afterBattleRun = await c1.waitFor(
+      'run_state',
+      (m) => m.run?.phase === 'reward',
+      3000
+    );
+    expect(afterBattleRun.run!.hp).toBe(77);
+    expect(afterBattleRun.run!.rewardOptions.length).toBeGreaterThan(0);
+
+    // 3. Выбор награды переводит на 2-й этаж
+    const pickId = afterBattleRun.run!.rewardOptions[0].id;
+    c1.messages.length = 0;
+    c1.send({ type: 'choose_run_reward', rewardId: pickId });
+    const floor2Run = await c1.waitFor('run_state', (m) => m.run?.floor === 2, 3000);
+    expect(floor2Run.run!.phase).toBe('map');
+    expect(floor2Run.run!.nodeChoices.length).toBe(2);
+
+    c1.close();
+  });
 });

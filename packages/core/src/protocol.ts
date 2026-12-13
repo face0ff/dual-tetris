@@ -7,6 +7,7 @@ import type {
   GameConfig,
   LeagueTier,
 } from './config.js';
+import type { RoguelikeRunState } from './roguelike.js';
 
 export const PROTOCOL_VERSION = 1;
 
@@ -134,6 +135,40 @@ export const ClientMessageSchema = z.discriminatedUnion('type', [
     type: z.literal('get_leaderboard'),
   }),
   z.object({
+    type: z.literal('start_run'),
+    ascension: z.number().int().min(0).max(10).optional(),
+  }),
+  z.object({
+    type: z.literal('get_run_state'),
+  }),
+  z.object({
+    type: z.literal('choose_run_node'),
+    nodeId: z.string().min(1).max(64),
+  }),
+  z.object({
+    type: z.literal('choose_run_reward'),
+    rewardId: z.string().min(1).max(64),
+  }),
+  z.object({
+    type: z.literal('run_rest_action'),
+    action: z.enum(['heal', 'upgrade']),
+    slotIndex: z.number().int().min(0).max(3).optional(),
+  }),
+  z.object({
+    type: z.literal('run_shop_buy'),
+    itemId: z.string().min(1).max(64),
+  }),
+  z.object({
+    type: z.literal('run_shop_leave'),
+  }),
+  z.object({
+    type: z.literal('run_event_choice'),
+    choiceId: z.string().min(1).max(64),
+  }),
+  z.object({
+    type: z.literal('abandon_run'),
+  }),
+  z.object({
     type: z.literal('activate_ability'),
     slotIndex: z.number().int().min(0).max(3),
     requestId: z.string().min(1).max(64),
@@ -238,6 +273,7 @@ export interface PlayerProfileData {
   loadout: [string | null, string | null, string | null, string | null];
   ownedSkins: BlockSkinId[];
   equippedSkin: BlockSkinId;
+  maxAscension?: number;
   stats: PlayerStats;
   daily: PlayerDailyState;
   matchHistory: MatchHistoryEntry[];
@@ -418,6 +454,10 @@ export type ServerMessage =
   | {
       type: 'duel_declined';
       byName: string;
+    }
+  | {
+      type: 'run_state';
+      run: RoguelikeRunState | null;
     }
   | {
       type: 'pong';
