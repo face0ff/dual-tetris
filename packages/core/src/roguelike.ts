@@ -14,7 +14,15 @@ export type RelicId =
   | 'energy_vampire'
   | 'iron_wall'
   | 'combo_master'
-  | 'titan_core';
+  | 'titan_core'
+  | 'vampiric_wave'
+  | 'frost_touch'
+  | 'lucky_star'
+  | 'overcharge_tank'
+  | 'thorns'
+  | 'phoenix_feather'
+  | 'berserker_fury'
+  | 'golden_magnet';
 
 export interface RelicDefinition {
   id: RelicId;
@@ -147,6 +155,86 @@ export const RELICS: Record<RelicId, RelicDefinition> = {
     price: 100,
     description: '+25 к макс. HP на весь забег и мгновенное лечение +25',
     descriptionEn: '+25 Max HP for the run and instant +25 HP heal',
+  },
+  vampiric_wave: {
+    id: 'vampiric_wave',
+    name: 'Кровавая Волна',
+    nameEn: 'Vampiric Wave',
+    icon: '🧛',
+    rarity: 'rare',
+    price: 95,
+    description: 'Попадание твоей волны по врагу лечит тебя на +3 HP',
+    descriptionEn: 'Every wave hit heals you for +3 HP',
+  },
+  frost_touch: {
+    id: 'frost_touch',
+    name: 'Морозное Касание',
+    nameEn: 'Frost Touch',
+    icon: '🥶',
+    rarity: 'epic',
+    price: 120,
+    description: 'Сжигание 3+ линий сразу замораживает врага на 1.5 сек',
+    descriptionEn: 'Clearing 3+ lines at once freezes the enemy for 1.5s',
+  },
+  lucky_star: {
+    id: 'lucky_star',
+    name: 'Звезда Удачи',
+    nameEn: 'Lucky Star',
+    icon: '🍀',
+    rarity: 'rare',
+    price: 90,
+    description: '+35% дополнительных кредитов забега после каждого боя',
+    descriptionEn: '+35% bonus run credits after every battle',
+  },
+  overcharge_tank: {
+    id: 'overcharge_tank',
+    name: 'Расширенный Бак',
+    nameEn: 'Overcharge Tank',
+    icon: '🔌',
+    rarity: 'common',
+    price: 70,
+    description: '+30% к получению всей энергии при сжигании линий',
+    descriptionEn: '+30% bonus energy from all cleared lines',
+  },
+  thorns: {
+    id: 'thorns',
+    name: 'Шипы',
+    nameEn: 'Thorns',
+    icon: '🌵',
+    rarity: 'rare',
+    price: 95,
+    description: 'Когда волна врага бьёт по тебе, враг получает 4 ответного урона',
+    descriptionEn: 'Deals 4 counter-damage whenever an enemy wave hits you',
+  },
+  phoenix_feather: {
+    id: 'phoenix_feather',
+    name: 'Перо Феникса',
+    nameEn: 'Phoenix Feather',
+    icon: '🪶',
+    rarity: 'legendary',
+    price: 155,
+    description: '1 раз за бой спасает от гибели: воскрешает с 30 HP и чистит верх поля',
+    descriptionEn: 'Once per battle, prevents death: revives with 30 HP & clears top 6 rows',
+  },
+  berserker_fury: {
+    id: 'berserker_fury',
+    name: 'Ярость Берсерка',
+    nameEn: 'Berserker Fury',
+    icon: '⚔️',
+    rarity: 'epic',
+    price: 125,
+    description: 'Пока у тебя HP < 50%, все способности стоят на 25% меньше энергии',
+    descriptionEn: 'While below 50% HP, all abilities cost 25% less energy',
+  },
+  golden_magnet: {
+    id: 'golden_magnet',
+    name: 'Золотой Магнит',
+    nameEn: 'Golden Magnet',
+    icon: '🧭',
+    rarity: 'common',
+    price: 75,
+    description: 'Каждые 10 фигур даёт +4 энергии случайного цвета',
+    descriptionEn: 'Every 10 placed pieces grants +4 energy of a random color',
   },
 };
 

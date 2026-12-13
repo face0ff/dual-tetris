@@ -531,7 +531,10 @@ export class ProfileStore {
     // Победа в бою забега
     run.hp = Math.max(1, Math.min(run.maxHp, Math.round(remainingHp)));
     const nodeType = run.activeNode?.type ?? 'battle';
-    const creditsGain = nodeType === 'boss' ? 70 : nodeType === 'elite' ? 45 : 25;
+    let creditsGain = nodeType === 'boss' ? 70 : nodeType === 'elite' ? 45 : 25;
+    if (run.relics.includes('lucky_star')) {
+      creditsGain = Math.round(creditsGain * 1.35);
+    }
     run.credits += creditsGain;
 
     // Победа над финальным боссом (этаж 10)!

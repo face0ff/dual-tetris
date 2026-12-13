@@ -409,8 +409,8 @@ describe('Ядро DUAL TETRIS (@dual-tetris/core)', () => {
     expect(p0.jokersRemaining).toBe(1);
   });
 
-  it('Фаза 2: пул из 16 способностей всех 4 редкостей и масштабирование силы от уровня прокачки (Ур. 1..5)', () => {
-    expect(Object.keys(DEFAULT_CONFIG.abilities).length).toBe(16);
+  it('Фаза 2: пул из 32 способностей всех 4 редкостей и масштабирование силы от уровня прокачки (Ур. 1..5)', () => {
+    expect(Object.keys(DEFAULT_CONFIG.abilities).length).toBe(32);
 
     // Проверим масштабирование уровня (Ур. 5 даёт +40% к базовому лечению 15 -> round(15 * 1.4) = 21 HP)
     const state = createMatch(3030, DEFAULT_CONFIG, [
@@ -517,5 +517,51 @@ describe('Ядро DUAL TETRIS (@dual-tetris/core)', () => {
     p0.energy = { green: 20, blue: 20, red: 20, yellow: 20 };
     applyWaveImpact(state, { id: 2, owner: 1, u: 0, pow: 1, dpp: 5, col: 2 });
     expect(p0.energy).toEqual({ green: 12, blue: 12, red: 12, yellow: 12 });
+  });
+
+  it('Фаза R2 (32 способности и 20 артефактов): Отражатель волн, Компрессор, Перо Феникса, Шипы и Ярость Берсерка', () => {
+    const state = createMatch(
+      9002,
+      DEFAULT_CONFIG,
+      [
+        [
+          { abilityId: 'wave_reflect', level: 1 },
+          { abilityId: 'gravity_compress', level: 1 },
+          { abilityId: 'energy_steal', level: 1 },
+          { abilityId: 'quick_shot', level: 1 },
+        ],
+      ],
+      [100, 100],
+      {
+        startHps: [40, 100],
+        relics: [['phoenix_feather', 'thorns', 'berserker_fury'], []],
+      }
+    );
+    const p0 = state.players[0];
+    const p1 = state.players[1];
+
+    // 1. Ярость Берсерка: при HP < 50% способность wave_reflect (цена 26) стоит round(26 * 0.75) = 20
+    state.waves.push({ id: 10, owner: 1, u: 1.5, pow: 2, dpp: 5, col: 3 });
+    p0.energy.green = 20;
+    expect(activateAbility(state, 0, 0, 'r2-reflect').ok).toBe(true);
+    expect(p0.energy.green).toBe(0);
+    // Волна развернулась и теперь принадлежит игроку 0!
+    expect(state.waves[0].owner).toBe(0);
+
+    // 2. Компрессор схлопывает пустые дыры вниз
+    p0.board[10][0] = 2; // блок висит в воздухе над пустыми строками 11..14
+    p0.energy.green = 24;
+    expect(activateAbility(state, 0, 1, 'r2-compress').ok).toBe(true);
+    expect(p0.board[10][0]).toBe(0);
+    expect(p0.board[14][0]).toBe(2);
+
+    // 3. Шипы + Перо Феникса: смертельный удар по p0 наносит 4 урона атакующему и воскрешает p0 с 30 HP!
+    p0.hp = 5;
+    applyWaveImpact(state, { id: 11, owner: 1, u: 0, pow: 2, dpp: 10, col: 3 });
+    expect(p1.hp).toBe(96); // Шипы -4 HP
+    stepMatch(state, 1 / 30);
+    expect(state.finished).toBe(false);
+    expect(p0.hp).toBe(30); // Воскрес с 30 HP
+    expect(p0.phoenixUsed).toBe(true);
   });
 });

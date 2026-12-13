@@ -4,18 +4,34 @@ export type AbilityEffectType =
   | 'mega_heal'
   | 'wave_shield'
   | 'vampire'
+  | 'top_cleanse'
+  | 'gravity_compress'
+  | 'wave_reflect'
+  | 'phoenix_rebirth'
   | 'freeze'
   | 'deep_freeze'
   | 'force_drop'
   | 'cryo_storm'
+  | 'gravity_surge'
+  | 'energy_steal'
+  | 'ice_mirror'
+  | 'time_stop'
   | 'destroy_cell'
   | 'carpet_strike'
   | 'laser_row'
   | 'armageddon'
+  | 'quick_shot'
+  | 'garbage_push'
+  | 'double_wave'
+  | 'nova_blast'
   | 'joker'
   | 'joker_rain'
   | 'alchemy'
-  | 'energy_surge';
+  | 'energy_surge'
+  | 'row_fill'
+  | 'energy_convert'
+  | 'combo_spark'
+  | 'golden_age';
 
 export type ChestTier = 'wooden' | 'silver' | 'gold' | 'legendary';
 export type BotDifficulty = 'easy' | 'medium' | 'hard' | 'boss';
@@ -259,6 +275,50 @@ export const DEFAULT_CONFIG: GameConfig = {
       allowWhenFrozen: true,
       params: { amount: 16 },
     },
+    top_cleanse: {
+      id: 'top_cleanse',
+      name: 'Зачистка верха',
+      color: 1,
+      rarity: 'rare',
+      energyCost: 22,
+      description: 'Стирает верхние 4 строки твоего поля, спасая от завала',
+      effectType: 'top_cleanse',
+      allowWhenFrozen: true,
+      params: { rows: 4 },
+    },
+    gravity_compress: {
+      id: 'gravity_compress',
+      name: 'Компрессор',
+      color: 1,
+      rarity: 'epic',
+      energyCost: 24,
+      description: 'Схлопывает все пустые дыры в твоём стакане вниз',
+      effectType: 'gravity_compress',
+      allowWhenFrozen: true,
+      params: { heal: 6 },
+    },
+    wave_reflect: {
+      id: 'wave_reflect',
+      name: 'Отражатель',
+      color: 1,
+      rarity: 'epic',
+      energyCost: 26,
+      description: 'Разворачивает все летящие в тебя волны обратно в соперника!',
+      effectType: 'wave_reflect',
+      allowWhenFrozen: true,
+      params: { bonusDmg: 3 },
+    },
+    phoenix_rebirth: {
+      id: 'phoenix_rebirth',
+      name: 'Феникс',
+      color: 1,
+      rarity: 'legendary',
+      energyCost: 36,
+      description: 'Очищает верхние 6 строк, снимает заморозку и лечит +25 HP',
+      effectType: 'phoenix_rebirth',
+      allowWhenFrozen: true,
+      params: { rows: 6, amount: 25 },
+    },
 
     // 🟦 СИНИЕ (Контроль, Саботаж)
     freeze: {
@@ -304,6 +364,50 @@ export const DEFAULT_CONFIG: GameConfig = {
       effectType: 'cryo_storm',
       allowWhenFrozen: false,
       params: { duration: 3.2, drain: 12 },
+    },
+    gravity_surge: {
+      id: 'gravity_surge',
+      name: 'Ускоритель',
+      color: 2,
+      rarity: 'common',
+      energyCost: 18,
+      description: 'Ускоряет падение фигур соперника в 2.5× на 6 сек',
+      effectType: 'gravity_surge',
+      allowWhenFrozen: false,
+      params: { duration: 6 },
+    },
+    energy_steal: {
+      id: 'energy_steal',
+      name: 'Кража энергии',
+      color: 2,
+      rarity: 'rare',
+      energyCost: 22,
+      description: 'Крадёт по 6 энергии каждого цвета у соперника и отдаёт тебе',
+      effectType: 'energy_steal',
+      allowWhenFrozen: false,
+      params: { steal: 6 },
+    },
+    ice_mirror: {
+      id: 'ice_mirror',
+      name: 'Ледяная стена',
+      color: 2,
+      rarity: 'epic',
+      energyCost: 25,
+      description: 'Гасит летящие в тебя волны и морозит соперника на 2.2 сек',
+      effectType: 'ice_mirror',
+      allowWhenFrozen: true,
+      params: { duration: 2.2 },
+    },
+    time_stop: {
+      id: 'time_stop',
+      name: 'Стоп-время',
+      color: 2,
+      rarity: 'legendary',
+      energyCost: 38,
+      description: 'Замораживает соперника на 5.5 сек и обнуляет его комбо',
+      effectType: 'time_stop',
+      allowWhenFrozen: false,
+      params: { duration: 5.5 },
     },
 
     // 🟥 КРАСНЫЕ (Разрушение, Атака)
@@ -351,6 +455,50 @@ export const DEFAULT_CONFIG: GameConfig = {
       allowWhenFrozen: false,
       params: { wavePow: 3, count: 8 },
     },
+    quick_shot: {
+      id: 'quick_shot',
+      name: 'Импульс',
+      color: 3,
+      rarity: 'common',
+      energyCost: 14,
+      description: 'Мгновенно выпускает боевую волну ×1 в соперника',
+      effectType: 'quick_shot',
+      allowWhenFrozen: false,
+      params: { wavePow: 1 },
+    },
+    garbage_push: {
+      id: 'garbage_push',
+      name: 'Сдвиг снизу',
+      color: 3,
+      rarity: 'rare',
+      energyCost: 22,
+      description: 'Подкидывает 1 мусорную строку снизу поля соперника',
+      effectType: 'garbage_push',
+      allowWhenFrozen: false,
+      params: { rows: 1 },
+    },
+    double_wave: {
+      id: 'double_wave',
+      name: 'Двойной залп',
+      color: 3,
+      rarity: 'epic',
+      energyCost: 30,
+      description: 'Выпускает ударную волну ×2 и наносит 6 прямого урона',
+      effectType: 'double_wave',
+      allowWhenFrozen: false,
+      params: { wavePow: 2, damage: 6 },
+    },
+    nova_blast: {
+      id: 'nova_blast',
+      name: 'Сверхновая',
+      color: 3,
+      rarity: 'legendary',
+      energyCost: 40,
+      description: 'Стирает 3 полных ряда соперника, бьёт 6 метеорами и наносит 14 урона',
+      effectType: 'nova_blast',
+      allowWhenFrozen: false,
+      params: { rows: 3, count: 6, damage: 14 },
+    },
 
     // 🟨 ЖЁЛТЫЕ (Спецфигуры, Энергия, Алхимия)
     joker: {
@@ -396,6 +544,50 @@ export const DEFAULT_CONFIG: GameConfig = {
       effectType: 'energy_surge',
       allowWhenFrozen: false,
       params: { jokers: 2, boost: 14 },
+    },
+    row_fill: {
+      id: 'row_fill',
+      name: 'Золотой ряд',
+      color: 4,
+      rarity: 'common',
+      energyCost: 18,
+      description: 'Заполняет до 6 пустых клеток в самой нижней неполной строке',
+      effectType: 'row_fill',
+      allowWhenFrozen: false,
+      params: { cells: 6 },
+    },
+    energy_convert: {
+      id: 'energy_convert',
+      name: 'Трансмутация',
+      color: 4,
+      rarity: 'rare',
+      energyCost: 20,
+      description: 'Заливает +12 энергии в зелёный, синий и красный баки',
+      effectType: 'energy_convert',
+      allowWhenFrozen: false,
+      params: { boost: 12 },
+    },
+    combo_spark: {
+      id: 'combo_spark',
+      name: 'Искра комбо',
+      color: 4,
+      rarity: 'epic',
+      energyCost: 24,
+      description: 'Повышает твоё комбо на +2 и даёт 2 проникающих джокера 1×1',
+      effectType: 'combo_spark',
+      allowWhenFrozen: false,
+      params: { combo: 2, jokers: 2 },
+    },
+    golden_age: {
+      id: 'golden_age',
+      name: 'Золотой век',
+      color: 4,
+      rarity: 'legendary',
+      energyCost: 36,
+      description: 'Даёт 5 проникающих джокеров 1×1 подряд и +10 энергии в другие баки',
+      effectType: 'golden_age',
+      allowWhenFrozen: false,
+      params: { jokers: 5, boost: 10 },
     },
   },
   economy: {

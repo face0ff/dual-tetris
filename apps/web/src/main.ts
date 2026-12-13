@@ -346,8 +346,8 @@ function renderRunUI(): void {
     const intro = document.createElement('div');
     intro.className = 'rules-box';
     intro.innerHTML = isEn
-      ? `<b>Bring your 4 equipped abilities</b> into a 10-floor Roguelike Run!<br>• Choose branching paths (Battles, Elites, Cyber Market, Events, Repair Bays)<br>• Collect <b>12 passive Relics</b> for wild synergies<br>• HP carries over between battles. Defeat 2 unique Act Bosses!<br><br>Unlocked Ascension: <b>${maxAsc}</b>`
-      : `<b>Возьми свои 4 способности из колоды</b> в забег на 10 этажей!<br>• Выбирай путь на развилках (Бои, Элиты, Кибер-рынок, События, Ремонт)<br>• Собирай <b>12 пассивных Артефактов</b> для мощных синергий<br>• HP переносится между боями. Победи 2 уникальных Боссов!<br><br>Открытый уровень Угрозы (Ascension): <b>${maxAsc}</b>`;
+      ? `<b>Bring your 4 equipped abilities</b> into a 10-floor Roguelike Run!<br>• Choose branching paths (Battles, Elites, Cyber Market, Events, Repair Bays)<br>• Collect <b>20 passive Relics</b> & discover <b>32 abilities</b> for wild synergies<br>• HP carries over between battles. Defeat 2 unique Act Bosses to unlock the next Ascension tier (A1–A10)!<br><br>Unlocked Ascension: <b>${maxAsc}</b>`
+      : `<b>Возьми свои 4 способности из колоды</b> в забег на 10 этажей!<br>• Выбирай путь на развилках (Бои, Элиты, Кибер-рынок, События, Ремонт)<br>• Собирай <b>20 пассивных Артефактов</b> и <b>32 способности</b> для мощных синергий<br>• HP переносится между боями. Победи 2 Боссов, чтобы открыть новый уровень Угрозы (A1–A10)!<br><br>Открытый уровень Угрозы (Ascension): <b>${maxAsc}</b>`;
     runBodyEl.append(intro);
 
     const startBtn = document.createElement('button');

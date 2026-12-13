@@ -98,10 +98,12 @@ export interface PlayerState {
   next: PieceShape;
   gravityTimer: number;
   freezeRemaining: number;
+  fastGravityRemaining: number;
   jokersRemaining: number;
   energy: EnergyState;
   abilities: AbilitySlots;
   relics: RelicId[];
+  phoenixUsed: boolean;
   piecesLocked: number;
   bossModifier?: BossModifierId;
   bossTimer: number;
@@ -225,6 +227,7 @@ export function createMatch(
       next: second,
       gravityTimer: 0,
       freezeRemaining: 0,
+      fastGravityRemaining: 0,
       jokersRemaining: 0,
       energy: {
         green: startEnergy,
@@ -234,6 +237,7 @@ export function createMatch(
       },
       abilities,
       relics: pRelics,
+      phoenixUsed: false,
       piecesLocked: 0,
       bossModifier: index === 1 ? options?.bossModifier : undefined,
       bossTimer: 0,
@@ -271,7 +275,8 @@ export function getGravityIntervalSec(state: MatchState, playerIndex: 0 | 1): nu
   const p = state.players[playerIndex];
   const base = Math.max(config.gravityMinBaseSec, config.gravityBaseSec - config.gravityDecayPerSec * t);
   const rageMult = isPlayerInRage(p, config) ? config.rageGravityMultiplier : 1;
-  return base * config.gravityFactor * rageMult;
+  const surgeMult = p.fastGravityRemaining > 0 ? 0.4 : 1;
+  return base * config.gravityFactor * rageMult * surgeMult;
 }
 
 /** Начисление энергии за все цветные кубики (1..4) в уничтоженных линиях (Фаза 1А) */
@@ -356,13 +361,25 @@ export function lockPiece(state: MatchState, playerIndex: 0 | 1): void {
   if (p.relics.includes('joker_printer') && p.piecesLocked % 8 === 0) {
     applyJokerAbility(state, playerIndex, { count: 1 });
   }
+  if (p.relics.includes('golden_magnet') && p.piecesLocked % 10 === 0) {
+    const col = p.rng.nextInt(1, 4);
+    const bonus = [0, 0, 0, 0, 0, 0];
+    bonus[col] = 4;
+    addEnergy(p, bonus, config.energyMax);
+  }
 
   if (burnedCount > 0) {
     p.combo++;
-    const energyMult = p.relics.includes('resonance') && burnedCount >= 2 ? 2 : 1;
+    let energyMult = p.relics.includes('resonance') && burnedCount >= 2 ? 2 : 1;
+    if (p.relics.includes('overcharge_tank')) {
+      energyMult *= 1.3;
+    }
     const scaledCounts =
-      energyMult > 1 ? colorCounts.map((v) => v * energyMult) : colorCounts;
+      energyMult > 1 ? colorCounts.map((v) => Math.ceil(v * energyMult)) : colorCounts;
     const gained = addEnergy(p, scaledCounts, config.energyMax);
+    if (p.relics.includes('frost_touch') && burnedCount >= 3) {
+      applyFreezeAbility(state, playerIndex, { duration: 1.5 });
+    }
     state.events.push({
       type: 'energy_gain',
       player: playerIndex,
@@ -462,6 +479,12 @@ export function applyWaveImpact(state: MatchState, wave: WaveState): void {
 
   if (attacker.relics.includes('energy_vampire')) {
     addEnergy(attacker, [0, 3, 3, 3, 3, 0], config.energyMax);
+  }
+  if (attacker.relics.includes('vampiric_wave')) {
+    attacker.hp = Math.min(attacker.maxHp, attacker.hp + 3);
+  }
+  if (target.relics.includes('thorns')) {
+    attacker.hp -= 4;
   }
   if (attacker.bossModifier === 'siphon') {
     target.energy.green = Math.max(0, target.energy.green - 8);
@@ -677,13 +700,17 @@ export function activateAbility(
   }
 
   const energyKey = getEnergyKeyByColor(def.color);
-  if (p.energy[energyKey] < def.energyCost) {
+  const effectiveCost =
+    p.relics.includes('berserker_fury') && p.hp < p.maxHp * 0.5
+      ? Math.max(1, Math.round(def.energyCost * 0.75))
+      : def.energyCost;
+  if (p.energy[energyKey] < effectiveCost) {
     return { ok: false, errorCode: 'NOT_ENOUGH_ENERGY' };
   }
 
   // Списываем энергию (с учётом артефакта Квантовое Эхо — 25% шанс 0 стоимости) и фиксируем requestId
   const freeCast = p.relics.includes('quantum_echo') && p.rng.next() < 0.25;
-  const energySpent = freeCast ? 0 : def.energyCost;
+  const energySpent = freeCast ? 0 : effectiveCost;
   p.energy[energyKey] -= energySpent;
   if (requestId) {
     p.processedAbilityRequests.add(requestId);
@@ -860,6 +887,215 @@ export function activateAbility(
       applyJokerAbility(state, playerIndex, { count: scaledParams.jokers ?? 2 });
       break;
     }
+    case 'top_cleanse': {
+      const rows = Math.min(state.config.boardHeight, Math.max(1, scaledParams.rows ?? 4));
+      for (let r = 0; r < rows; r++) {
+        p.board[r].fill(0);
+      }
+      break;
+    }
+    case 'gravity_compress': {
+      const W = state.config.boardWidth;
+      const H = state.config.boardHeight;
+      for (let c = 0; c < W; c++) {
+        const colVals: number[] = [];
+        for (let r = H - 1; r >= 0; r--) {
+          if (p.board[r][c] !== 0) colVals.push(p.board[r][c]);
+        }
+        for (let r = H - 1; r >= 0; r--) {
+          p.board[r][c] = colVals[H - 1 - r] ?? 0;
+        }
+      }
+      if (scaledParams.heal) {
+        applyHealAbility(state, playerIndex, { amount: scaledParams.heal });
+      }
+      break;
+    }
+    case 'wave_reflect': {
+      const bonusDmg = scaledParams.bonusDmg ?? 3;
+      for (const w of state.waves) {
+        if (w.owner !== playerIndex) {
+          w.owner = playerIndex;
+          w.dpp += bonusDmg;
+          w.col = 1;
+        }
+      }
+      break;
+    }
+    case 'phoenix_rebirth': {
+      const rows = Math.min(state.config.boardHeight, Math.max(1, scaledParams.rows ?? 6));
+      for (let r = 0; r < rows; r++) {
+        p.board[r].fill(0);
+      }
+      p.freezeRemaining = 0;
+      applyHealAbility(state, playerIndex, { amount: scaledParams.amount ?? 25 });
+      break;
+    }
+    case 'gravity_surge': {
+      target.fastGravityRemaining = Math.max(
+        target.fastGravityRemaining,
+        scaledParams.duration ?? 6
+      );
+      break;
+    }
+    case 'energy_steal': {
+      const amt = Math.max(1, scaledParams.steal ?? 6);
+      const maxE = state.config.energyMax;
+      for (const key of ['green', 'blue', 'red', 'yellow'] as const) {
+        const taken = Math.min(target.energy[key], amt);
+        target.energy[key] -= taken;
+        p.energy[key] = Math.min(maxE, p.energy[key] + taken);
+      }
+      break;
+    }
+    case 'ice_mirror': {
+      state.waves = state.waves.filter((w) => w.owner === playerIndex);
+      applyFreezeAbility(state, playerIndex, { duration: scaledParams.duration ?? 2.2 });
+      break;
+    }
+    case 'time_stop': {
+      target.combo = 0;
+      applyFreezeAbility(state, playerIndex, { duration: scaledParams.duration ?? 5.5 });
+      break;
+    }
+    case 'quick_shot': {
+      const wavePow = Math.max(1, scaledParams.wavePow ?? 1);
+      const startU = playerIndex === 0 ? -0.5 : state.config.gapCells + 0.5;
+      const waveId = state.nextWaveId++;
+      state.waves.push({
+        id: waveId,
+        owner: playerIndex,
+        u: startU,
+        pow: wavePow,
+        dpp: state.config.baseDamagePerPower,
+        col: 3,
+      });
+      state.events.push({
+        type: 'wave_spawn',
+        player: playerIndex,
+        waveId,
+        pow: wavePow,
+        color: 3,
+        row: 0,
+      });
+      break;
+    }
+    case 'garbage_push': {
+      const rows = Math.max(1, scaledParams.rows ?? 1);
+      for (let k = 0; k < rows; k++) {
+        const hole = p.rng.nextInt(0, state.config.boardWidth - 1);
+        const garbageRow = Array.from({ length: state.config.boardWidth }, (_, c) =>
+          c === hole ? 0 : 1 + ((c + state.tick + k) % 4)
+        );
+        target.board.shift();
+        target.board.push(garbageRow);
+      }
+      break;
+    }
+    case 'double_wave': {
+      const wavePow = Math.max(1, scaledParams.wavePow ?? 2);
+      const dmg = Math.max(1, scaledParams.damage ?? 6);
+      target.hp -= dmg;
+      const startU = playerIndex === 0 ? -0.5 : state.config.gapCells + 0.5;
+      const waveId = state.nextWaveId++;
+      state.waves.push({
+        id: waveId,
+        owner: playerIndex,
+        u: startU,
+        pow: wavePow,
+        dpp: state.config.baseDamagePerPower,
+        col: 3,
+      });
+      state.events.push({
+        type: 'wave_spawn',
+        player: playerIndex,
+        waveId,
+        pow: wavePow,
+        color: 3,
+        row: 0,
+      });
+      state.events.push({
+        type: 'impact',
+        target: targetIndex,
+        attacker: playerIndex,
+        damage: dmg,
+        rowsCleared: [],
+        color: 3,
+      });
+      checkVictory(state);
+      break;
+    }
+    case 'nova_blast': {
+      const rowsCount = Math.max(1, scaledParams.rows ?? 3);
+      const dmg = Math.max(1, scaledParams.damage ?? 14);
+      target.hp -= dmg;
+      const candidateRows = target.board
+        .map((row, idx) => ({
+          idx,
+          occupied: row.reduce((sum, v) => sum + (v !== 0 ? 1 : 0), 0),
+        }))
+        .filter((r) => r.occupied > 0)
+        .sort((a, b) => b.occupied - a.occupied || a.idx - b.idx)
+        .slice(0, rowsCount);
+      const rowsCleared: number[] = [];
+      for (const r of candidateRows) {
+        target.board[r.idx].fill(0);
+        rowsCleared.push(r.idx);
+      }
+      state.events.push({
+        type: 'impact',
+        target: targetIndex,
+        attacker: playerIndex,
+        damage: dmg,
+        rowsCleared,
+        color: 3,
+      });
+      applyDestroyCellAbility(state, playerIndex, { count: scaledParams.count ?? 6 });
+      checkVictory(state);
+      break;
+    }
+    case 'row_fill': {
+      const W = state.config.boardWidth;
+      const H = state.config.boardHeight;
+      let toFill = Math.max(1, scaledParams.cells ?? 6);
+      for (let r = H - 1; r >= 0 && toFill > 0; r--) {
+        const emptyCols: number[] = [];
+        for (let c = 0; c < W; c++) {
+          if (p.board[r][c] === 0) emptyCols.push(c);
+        }
+        if (emptyCols.length > 0 && emptyCols.length < W) {
+          for (const c of emptyCols) {
+            if (toFill <= 0) break;
+            p.board[r][c] = 4;
+            toFill--;
+          }
+          break;
+        }
+      }
+      break;
+    }
+    case 'energy_convert': {
+      const boost = Math.max(1, scaledParams.boost ?? 12);
+      const maxE = state.config.energyMax;
+      p.energy.green = Math.min(maxE, p.energy.green + boost);
+      p.energy.blue = Math.min(maxE, p.energy.blue + boost);
+      p.energy.red = Math.min(maxE, p.energy.red + boost);
+      break;
+    }
+    case 'combo_spark': {
+      p.combo += Math.max(1, scaledParams.combo ?? 2);
+      applyJokerAbility(state, playerIndex, { count: scaledParams.jokers ?? 2 });
+      break;
+    }
+    case 'golden_age': {
+      const boost = Math.max(1, scaledParams.boost ?? 10);
+      const maxE = state.config.energyMax;
+      p.energy.green = Math.min(maxE, p.energy.green + boost);
+      p.energy.blue = Math.min(maxE, p.energy.blue + boost);
+      p.energy.red = Math.min(maxE, p.energy.red + boost);
+      applyJokerAbility(state, playerIndex, { count: scaledParams.jokers ?? 5 });
+      break;
+    }
   }
 
   return { ok: true, ability: def };
@@ -952,6 +1188,18 @@ export function applyPlayerInput(
 
 export function checkVictory(state: MatchState): void {
   if (state.finished) return;
+  // Проверка артефакта Перо Феникса (1 раз за бой спасает от смерти)
+  for (const idx of [0, 1] as const) {
+    const p = state.players[idx];
+    if (p.hp <= 0 && !p.phoenixUsed && p.relics.includes('phoenix_feather')) {
+      p.phoenixUsed = true;
+      p.hp = Math.min(p.maxHp, 30);
+      for (let r = 0; r < Math.min(6, state.config.boardHeight); r++) {
+        p.board[r].fill(0);
+      }
+      state.events.push({ type: 'heal', player: idx, amount: 30, hp: p.hp });
+    }
+  }
   const hp0 = state.players[0].hp;
   const hp1 = state.players[1].hp;
   if (hp0 <= 0 || hp1 <= 0) {
@@ -988,6 +1236,7 @@ export function stepMatch(state: MatchState, dt: number): void {
   for (const playerIndex of [0, 1] as const) {
     const p = state.players[playerIndex];
     p.freezeRemaining = Math.max(0, p.freezeRemaining - dt);
+    p.fastGravityRemaining = Math.max(0, p.fastGravityRemaining - dt);
 
     if (p.bossModifier === 'cryo_architect') {
       p.bossTimer += dt;
