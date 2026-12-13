@@ -389,18 +389,9 @@ export function generateFloorNodes(
     };
   };
 
-  // Этаж 1: выбор между обычным боем и событием
+  // Этаж 1: всегда два боевых варианта (никакого бесплатного пропуска первого этажа)
   if (floor === 1) {
-    return [
-      makeBattleNode(0),
-      {
-        id: `f1_ev`,
-        floor: 1,
-        type: 'event',
-        title: '❓ Неоновая Аномалия',
-        titleEn: '❓ Neon Anomaly',
-      },
-    ];
+    return [makeBattleNode(0), makeEliteNode(1)];
   }
 
   // Этаж 4 и 9 (перед боссами): выбор между Станцией ремонта и Кибер-рынком
@@ -540,7 +531,7 @@ export function generateShopItems(
       id: `shop_rel_${i}_${relicId}`,
       kind: 'relic',
       relicId,
-      price: RELICS[relicId].price,
+      price: Math.round(RELICS[relicId].price * 1.5),
       bought: false,
     });
   });
@@ -555,7 +546,7 @@ export function generateShopItems(
       kind: 'upgrade_slot',
       slotIndex: pick.idx,
       abilityId: pick.s.abilityId!,
-      price: 55,
+      price: 85,
       bought: false,
     });
   }
@@ -564,7 +555,7 @@ export function generateShopItems(
     id: 'shop_heal',
     kind: 'heal',
     healAmount: 35,
-    price: 40,
+    price: 60,
     bought: false,
   });
 
@@ -582,13 +573,13 @@ export function generateRunEvent(rng: SeededRng): RunEventData {
       choices: [
         {
           id: 'sacrifice_hp_for_relic',
-          label: 'Отдать 20 HP → Получить Артефакт',
-          labelEn: 'Lose 20 HP → Gain Random Relic',
+          label: 'Пожертвовать −20 HP → Получить Артефакт',
+          labelEn: 'Sacrifice −20 HP → Gain Random Relic',
         },
         {
-          id: 'safe_credits',
-          label: 'Обойти стороной (+45 кредитов)',
-          labelEn: 'Walk away (+45 credits)',
+          id: 'leave_safe',
+          label: 'Пройти мимо без награды (сохранить HP)',
+          labelEn: 'Walk away safely (no reward)',
         },
       ],
     },

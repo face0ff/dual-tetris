@@ -305,10 +305,10 @@ describe('Интеграционные и нагрузочные тесты се
     const c1 = await TestWsClient.connect(port);
     const c2 = await TestWsClient.connect(port);
 
-    // 1. Авторизация гостевого профиля (стартовый баланс 300 монет и 4 базовые способности)
+    // 1. Авторизация гостевого профиля (стартовый баланс 150 монет и 4 базовые способности)
     c1.send({ type: 'auth_profile', playerId: 'test_husband_1', name: 'Муж', avatar: '👑' });
     const profMsg = await c1.waitFor('profile');
-    expect(profMsg.profile.coins).toBe(300);
+    expect(profMsg.profile.coins).toBe(150);
     expect(Object.keys(profMsg.profile.ownedAbilities)).toEqual([
       'heal',
       'freeze',
@@ -316,13 +316,13 @@ describe('Интеграционные и нагрузочные тесты се
       'joker',
     ]);
 
-    // 2. Открытие деревянного сундука (50 монет) + проверка идемпотентности по requestId
+    // 2. Открытие деревянного сундука (100 монет) + проверка идемпотентности по requestId
     c1.send({ type: 'open_chest', chestId: 'wooden', requestId: 'chest-req-1' });
     c1.send({ type: 'open_chest', chestId: 'wooden', requestId: 'chest-req-1' });
 
     const opened = await c1.waitFor('chest_opened');
-    expect(opened.profile.coins).toBe(250);
-    expect(opened.reward.coinsRemaining).toBe(250);
+    expect(opened.profile.coins).toBe(50);
+    expect(opened.reward.coinsRemaining).toBe(50);
     expect(opened.profile.ownedAbilities[opened.reward.abilityId]).toBeDefined();
 
     // 3. Экипировка выпавшей способности в слот 0
@@ -367,9 +367,9 @@ describe('Интеграционные и нагрузочные тесты се
 
     const end1 = await c1.waitFor('match_end', undefined, 5000);
     expect(end1.winner).toBe(0);
-    expect(end1.coinsEarned).toEqual([60, 15]);
-    expect(server.store.getOrCreateProfile('test_husband_1').coins).toBe(250 + 60);
-    expect(server.store.getOrCreateProfile('test_wife_1').coins).toBe(300 + 15);
+    expect(end1.coinsEarned).toEqual([50, 10]);
+    expect(server.store.getOrCreateProfile('test_husband_1').coins).toBe(50 + 50);
+    expect(server.store.getOrCreateProfile('test_wife_1').coins).toBe(150 + 10);
 
     c1.close();
     c2.close();
@@ -478,10 +478,10 @@ describe('Интеграционные и нагрузочные тесты се
     const p2Init = await c2.waitFor('profile');
     expect(p1Init.profile.rating).toBe(500);
     expect(p1Init.profile.league).toBe('bronze');
-    expect(p1Init.profile.coins).toBe(300);
-    expect(p2Init.profile.coins).toBe(300);
+    expect(p1Init.profile.coins).toBe(150);
+    expect(p2Init.profile.coins).toBe(150);
 
-    // 1. Попытка поставить больше монет, чем есть на балансе (500 > 300), отклоняется
+    // 1. Попытка поставить больше монет, чем есть на балансе (500 > 150), отклоняется
     c1.send({ type: 'find_match', bet: 500, name: 'Гладиатор 1', playerId: 'duel_p1' });
     const betErr = await c1.waitFor('error', (e) => e.code === 'NOT_ENOUGH_COINS_FOR_BET');
     expect(betErr.code).toBe('NOT_ENOUGH_COINS_FOR_BET');
@@ -498,11 +498,11 @@ describe('Интеграционные и нагрузочные тесты се
     await c1.waitFor('match_start');
     await c2.waitFor('match_start');
 
-    // Ставка 100 монет списана в резерв у обоих (осталось по 200)
-    expect(server.store.getOrCreateProfile('duel_p1').coins).toBe(200);
-    expect(server.store.getOrCreateProfile('duel_p2').coins).toBe(200);
+    // Ставка 100 монет списана в резерв у обоих (осталось по 50)
+    expect(server.store.getOrCreateProfile('duel_p1').coins).toBe(50);
+    expect(server.store.getOrCreateProfile('duel_p2').coins).toBe(50);
 
-    // 3. Игрок 2 проигрывает -> Игрок 1 забирает весь банк 200 монет (итого 400) и +16 рейтинга (516)!
+    // 3. Игрок 2 проигрывает -> Игрок 1 забирает весь банк 200 монет (итого 250) и +16 рейтинга (516)!
     for (let seq = 1; seq <= 20; seq++) {
       c2.send({ type: 'input', seq, a: 'HD' });
     }
@@ -516,22 +516,23 @@ describe('Интеграционные и нагрузочные тесты се
 
     const p1After = server.store.getOrCreateProfile('duel_p1');
     const p2After = server.store.getOrCreateProfile('duel_p2');
-    expect(p1After.coins).toBe(400);
-    expect(p2After.coins).toBe(200);
+    expect(p1After.coins).toBe(250);
+    expect(p2After.coins).toBe(50);
     expect(p1After.stats.currentStreak).toBe(1);
     expect(p1After.stats.bestStreak).toBe(1);
     expect(p1After.matchHistory).toHaveLength(1);
     expect(p1After.matchHistory[0].bet).toBe(100);
     expect(p1After.matchHistory[0].coinsDelta).toBe(100); // чистая прибыль +100
 
-    // 4. Покупка и экипировка визуального скина кубиков (3D-Кристалл за 150 монет) + Таблица лидеров
+    // 4. Покупка и экипировка визуального скина кубиков (3D-Кристалл за 300 монет -> сначала добавим 50 монет) + Таблица лидеров
+    server.store.refundBet('duel_p1', 50, 'test_topup');
     c1.messages.length = 0;
     c1.send({ type: 'buy_or_equip_skin', skinId: 'crystal', requestId: 'skin-req-1' });
     c1.send({ type: 'buy_or_equip_skin', skinId: 'crystal', requestId: 'skin-req-1' });
     const skinProf = await c1.waitFor('profile');
     expect(skinProf.profile.equippedSkin).toBe('crystal');
     expect(skinProf.profile.ownedSkins).toContain('crystal');
-    expect(skinProf.profile.coins).toBe(400 - 150);
+    expect(skinProf.profile.coins).toBe(300 - 300);
 
     c1.send({ type: 'get_leaderboard' });
     const lbMsg = await c1.waitFor('leaderboard');
@@ -541,6 +542,7 @@ describe('Интеграционные и нагрузочные тесты се
     expect(lbMsg.entries[0].online).toBe(true);
 
     // 5. Проверка Доски открытых вызовов и Прямого вызова на дуэль (Direct Duel) из Таблицы лидеров
+    server.store.refundBet('duel_p1', 50, 'test_duel_stake');
     c1.messages.length = 0;
     c2.messages.length = 0;
     c1.send({ type: 'send_direct_duel', targetPlayerId: 'duel_p2', bet: 50 });

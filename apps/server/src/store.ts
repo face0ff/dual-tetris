@@ -391,6 +391,18 @@ export class ProfileStore {
     return run ? structuredClone(run) : null;
   }
 
+  /** Если игрок перезагрузил страницу во время боя забега и комната закрылась — возвращаем на карту */
+  public recoverStuckBattle(playerId: string): RoguelikeRunState | null {
+    const run = this.data.activeRuns[playerId];
+    if (!run) return null;
+    if (run.phase === 'battle') {
+      run.phase = 'map';
+      run.activeNode = null;
+      this.save();
+    }
+    return structuredClone(run);
+  }
+
   public startRun(playerId: string, requestedAscension?: number): RoguelikeRunState {
     const profile = this.data.profiles[playerId] ?? this.getOrCreateProfile(playerId);
     const maxAsc = profile.maxAscension ?? 0;
@@ -407,7 +419,7 @@ export class ProfileStore {
       phase: 'map',
       hp: this.config.maxHp,
       maxHp: this.config.maxHp,
-      credits: 40,
+      credits: 25,
       relics: [],
       loadout,
       nodeChoices: generateFloorNodes(1, ascension, rng),
@@ -519,13 +531,13 @@ export class ProfileStore {
     // Победа в бою забега
     run.hp = Math.max(1, Math.min(run.maxHp, Math.round(remainingHp)));
     const nodeType = run.activeNode?.type ?? 'battle';
-    const creditsGain = nodeType === 'boss' ? 85 : nodeType === 'elite' ? 60 : 38;
+    const creditsGain = nodeType === 'boss' ? 70 : nodeType === 'elite' ? 45 : 25;
     run.credits += creditsGain;
 
     // Победа над финальным боссом (этаж 10)!
     if (run.floor >= run.maxFloors) {
       run.phase = 'victory';
-      const metaCoins = 200 + run.ascension * 40;
+      const metaCoins = 160 + run.ascension * 35;
       const metaXp = 150 + run.ascension * 25;
       profile.coins += metaCoins;
       this.addXp(profile, metaXp);
@@ -676,8 +688,8 @@ export class ProfileStore {
       run.hp = Math.max(1, run.hp - 20);
       const pick = pickRandomRelics(run.relics, 1, rng)[0];
       if (pick) this.grantRelicToRun(run, pick);
-    } else if (choiceId === 'safe_credits') {
-      run.credits += 45;
+    } else if (choiceId === 'leave_safe') {
+      // Проходим дальше без потери HP и без бесплатных кредитов
     } else if (choiceId === 'upgrade_random_slot') {
       const idx = rng.nextInt(0, 3);
       const slot = run.loadout[idx];

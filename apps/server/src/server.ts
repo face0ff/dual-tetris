@@ -621,7 +621,15 @@ export function createDualTetrisServer(
       // ==================== ROGUELIKE WS HANDLERS ====================
       if (msg.type === 'get_run_state') {
         const pid = socketToPlayerId.get(ws);
-        send(ws, { type: 'run_state', run: pid ? store.getActiveRun(pid) : null });
+        if (!pid) {
+          send(ws, { type: 'run_state', run: null });
+          return;
+        }
+        const hasActiveBattle = Boolean(socketToRoom.get(ws));
+        const run = hasActiveBattle
+          ? store.getActiveRun(pid)
+          : store.recoverStuckBattle(pid);
+        send(ws, { type: 'run_state', run });
         return;
       }
 

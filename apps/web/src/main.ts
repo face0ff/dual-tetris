@@ -616,7 +616,34 @@ function renderRunUI(): void {
       sendMsg({ type: 'start_run', ascension: myProfile?.maxAscension ?? 0 });
     });
     runBodyEl.append(restartBtn);
+  } else if (run.phase === 'battle') {
+    const info = document.createElement('div');
+    info.className = 'rules-box';
+    info.textContent = isEn
+      ? 'Previous battle was interrupted. Click below to return to the map.'
+      : 'Прошлый бой был прерван. Нажми кнопку ниже, чтобы вернуться на карту забега.';
+    runBodyEl.append(info);
+    const resumeBtn = document.createElement('button');
+    resumeBtn.className = 'btn btn-blue';
+    resumeBtn.textContent = isEn ? '🗺️ Return to Map' : '🗺️ Вернуться на карту';
+    resumeBtn.addEventListener('click', () => {
+      sendMsg({ type: 'get_run_state' });
+    });
+    runBodyEl.append(resumeBtn);
   }
+
+  // Всегда даём кнопку выхода в главное меню, чтобы невозможно было «застрять» в окне забега
+  const backMenuBtn = document.createElement('button');
+  backMenuBtn.className = 'btn btn-secondary';
+  backMenuBtn.style.cssText = 'flex:1;padding:8px;font-size:12px';
+  backMenuBtn.textContent = isEn ? '🏠 Main Menu' : '🏠 В главное меню';
+  backMenuBtn.addEventListener('click', () => {
+    inRoguelikeBattle = false;
+    roomState = 'home';
+    screenRun.classList.add('hidden');
+    updateScreens();
+  });
+  runFooterEl.append(backMenuBtn);
 }
 
 btnOpenRun.addEventListener('click', () => {
@@ -627,7 +654,10 @@ btnOpenRun.addEventListener('click', () => {
   screenRun.classList.remove('hidden');
 });
 btnCloseRun.addEventListener('click', () => {
+  inRoguelikeBattle = false;
+  roomState = 'home';
   screenRun.classList.add('hidden');
+  updateScreens();
 });
 
 // Определяем LAN IP сервера, чтобы ссылка работала с телефона в домашнем Wi-Fi
