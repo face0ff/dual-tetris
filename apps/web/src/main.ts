@@ -28,6 +28,7 @@ import {
 } from '@dual-tetris/core';
 import { RU_STRINGS as S } from './i18n.js';
 import { sfx } from './sound.js';
+import { fx } from './fx.js';
 
 const W = 16;
 const H = 15;
@@ -600,7 +601,8 @@ function showChestReward(reward: ChestRewardResult): void {
     <div style="font-size:12px;color:#cbd5e1">${def?.description ?? ''}</div>
     ${reward.refundCoins > 0 ? `<div style="font-size:12px;color:#4ade80;margin-top:4px">Макс. уровень! Возврат: +${reward.refundCoins} 🪙</div>` : ''}
   `;
-  sfx.lineClear(2);
+  sfx.chest();
+  fx.burst(CW / 2, CH / 2, '#fde047', 40, 220, 4, 120);
 }
 
 btnOpenInventory.addEventListener('click', () => {
@@ -936,10 +938,30 @@ function processGameEvents(events: GameEvent[]): void {
     switch (ev.type) {
       case 'heal': {
         addMsg(S.msgHeal(getPlayerLabel(ev.player), ev.amount));
+        {
+          const opp = ev.player !== youIndex;
+          const hy = opp ? ET - 6 : MT + BH + 10;
+          fx.burst(BX + 40, hy, '#4ade80', 16, 90, 3, -60);
+          fx.float(BX + 56, hy, `+${ev.amount}`, '#4ade80', 20);
+          if (!opp) sfx.heal();
+        }
         break;
       }
       case 'jokers': {
         addMsg(S.msgJokers(getPlayerLabel(ev.player), ev.count));
+        break;
+      }
+      case 'line_clear': {
+        const opp = ev.player !== youIndex;
+        const ly = rowToScreenY(opp, ev.row) + CY / 2;
+        fx.lineBurst(BX, BX + BW, ly, COL[ev.color] || '#e2e8f0', 12 + ev.count * 10);
+        if (!opp) {
+          fx.shake(1.5 + ev.count * 1.2, 0.18);
+          const callouts = ['', '', 'ДУБЛЬ!', 'ТРОЙКА!', 'ЧЕТВЁРКА!'];
+          if (ev.count >= 2) {
+            fx.float(CW / 2, ly - 10, callouts[Math.min(4, ev.count)], '#fde047', 22 + ev.count * 2);
+          }
+        }
         break;
       }
       case 'wave_spawn': {
@@ -951,17 +973,37 @@ function processGameEvents(events: GameEvent[]): void {
       }
       case 'wave_collide': {
         sparks.push({ y: waveUToScreenY(ev.u), t: 0.5 });
+        fx.burst(CW / 2, waveUToScreenY(ev.u), '#fde68a', 26, 200, 3.5, 60);
+        fx.shake(2.5, 0.15);
         addMsg(S.msgWaveCollide);
         sfx.collide();
         break;
       }
       case 'freeze': {
         addMsg(S.msgFreeze);
+        {
+          const opp = ev.target !== youIndex;
+          const my = (opp ? ET : MT) + BH / 2;
+          fx.lineBurst(BX, BX + BW, my, '#7dd3fc', 40);
+          fx.float(CW / 2, my, '❄ ЗАМОРОЗКА', '#bae6fd', 22);
+          sfx.freeze();
+        }
         break;
       }
       case 'meteor': {
         for (const [r, c] of ev.cells) {
           meteorFlashes[ev.target].push({ x: c, r, t: 0.8 });
+          fx.burst(
+            BX + c * CX + CX / 2,
+            rowToScreenY(ev.target !== youIndex, r) + CY / 2,
+            '#fb923c',
+            6,
+            130
+          );
+        }
+        if (ev.cells.length > 0) {
+          fx.shake(ev.target === youIndex ? 5 : 2.5, 0.3);
+          sfx.meteor();
         }
         addMsg(S.msgMeteor);
         break;
@@ -973,12 +1015,27 @@ function processGameEvents(events: GameEvent[]): void {
         }
         addMsg(S.msgImpact(getPlayerLabel(ev.attacker), ev.damage, ev.rowsCleared.length));
         sfx.impact();
+        {
+          const toMe = ev.target === youIndex;
+          const hy = toMe ? MT : FRONT;
+          fx.lineBurst(BX, BX + BW, hy, COL[ev.color] || '#f8fafc', 20 + Math.min(40, ev.damage * 2));
+          fx.float(
+            CW / 2,
+            hy + (toMe ? -18 : 22),
+            `-${ev.damage}`,
+            toMe ? '#fb7185' : '#fde68a',
+            18 + Math.min(14, ev.damage / 2)
+          );
+          fx.shake(toMe ? 3 + Math.min(8, ev.damage * 0.45) : 1.8, toMe ? 0.32 : 0.15);
+        }
         break;
       }
       case 'overflow': {
         flashTimer[ev.player] = 0.5;
         addMsg(S.msgOverflow(getPlayerLabel(ev.player), ev.damage));
         sfx.impact();
+        fx.shake(ev.player === youIndex ? 8 : 3, 0.4);
+        fx.float(CW / 2, (ev.player === youIndex ? MT : ET) + 30, `ПЕРЕПОЛНЕНИЕ −${ev.damage}`, '#fb7185', 18);
         break;
       }
       case 'energy_gain': {
@@ -996,7 +1053,15 @@ function processGameEvents(events: GameEvent[]): void {
         addMsg(S.msgAbilityUsed(getPlayerLabel(ev.player), abilityName));
         if (ev.player === youIndex) {
           energyPulse[ev.slotIndex] = 0.5;
-          sfx.rotate();
+          sfx.ability();
+          const gapPx = 6;
+          const slotW = (BW - gapPx * 3) / 4;
+          const sx = BX + ev.slotIndex * (slotW + gapPx) + slotW / 2;
+          const sy = MT + BH + 32 + 19;
+          fx.burst(sx, sy, COL[ev.energyColor] || '#fff', 22, 170, 3.5, -40);
+          fx.shake(1.5, 0.12);
+        } else {
+          fx.float(CW / 2, ET + BH / 2, `⚡ ${abilityName}`, COL[ev.energyColor] || '#fff', 20);
         }
         break;
       }
@@ -1314,6 +1379,7 @@ function connectWebSocket(onOpen?: () => void): void {
       screenStats.classList.add('hidden');
       screenIncomingDuel.classList.add('hidden');
       mmSearching = false;
+      sfx.startMusic();
       latestSnapshot = null;
       predictedCur = null;
       pendingInputs = [];
@@ -1384,6 +1450,9 @@ function connectWebSocket(onOpen?: () => void): void {
         rewardHtml += `<div style="font-size:13px;color:#4ade80;margin-top:4px">🪵 Трофей Босса Дня: ${bDef ? bDef.name : msg.bonusChestReward.abilityId} (Ур.${msg.bonusChestReward.newLevel})!</div>`;
       }
       resultCoinsEarnedEl.innerHTML = rewardHtml;
+      sfx.stopMusic();
+      if (msg.winner === youIndex) sfx.win();
+      else if (msg.winner !== null) sfx.lose();
 
       if (msg.winner === null) {
         resultTitleEl.textContent = S.draw;
@@ -1463,8 +1532,8 @@ btnShareLink.addEventListener('click', async () => {
   if (navigator.share) {
     try {
       await navigator.share({
-        title: 'DUAL TETRIS — Дуэль',
-        text: `Заходи сыграть партию в DUAL TETRIS! Код: ${roomCode}`,
+        title: 'NEON WAVE DUEL — Дуэль',
+        text: `Заходи сыграть дуэль в NEON WAVE DUEL! Код: ${roomCode}`,
         url,
       });
       return;
@@ -1481,6 +1550,7 @@ btnReady.addEventListener('click', () => {
 });
 
 function leaveToHome(): void {
+  sfx.stopMusic();
   sendMsg({ type: 'leave' });
   clearActiveRoom();
   if (window.location.pathname.startsWith('/r/')) {
@@ -2010,6 +2080,7 @@ let lastFrameTime = performance.now();
 function renderLoop(now: number): void {
   const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
   lastFrameTime = now;
+  fx.update(dt);
 
   if (latestSnapshot && !paused && roomState === 'playing') {
     for (const idx of [0, 1] as const) {
@@ -2037,6 +2108,9 @@ function renderLoop(now: number): void {
 
   g2.fillStyle = '#0b0e17';
   g2.fillRect(0, 0, CW, CH);
+  g2.save();
+  const shakeOff = fx.offset();
+  g2.translate(shakeOff.x, shakeOff.y);
 
   if (latestSnapshot) {
     const oppIndex: 0 | 1 = youIndex === 0 ? 1 : 0;
@@ -2090,6 +2164,9 @@ function renderLoop(now: number): void {
       g2.fillText(`Осталось: ${pauseRemainingSec} сек.`, CW / 2, CH / 2 + 16);
     }
   }
+
+  fx.draw(g2);
+  g2.restore();
 
   requestAnimationFrame(renderLoop);
 }

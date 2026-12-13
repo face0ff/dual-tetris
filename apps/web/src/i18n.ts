@@ -2,7 +2,7 @@
  * Словарь строк интерфейса (раздел 6 ТЗ)
  */
 export const RU_STRINGS = {
-  title: 'DUAL TETRIS',
+  title: 'NEON WAVE DUEL',
   you: 'ТЫ',
   opponent: 'СОПЕРНИК',
   bot: 'БОТ',
