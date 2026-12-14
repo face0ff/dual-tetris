@@ -28,7 +28,16 @@ import {
   type SnapshotMessage,
   type WaveState,
 } from '@dual-tetris/core';
-import { getAbilityDisplayName, getLang, getStrings, setLang } from './i18n.js';
+import {
+  getAbilityDisplayDesc,
+  getAbilityDisplayName,
+  getLang,
+  getLeagueDisplayName,
+  getQuestDisplayTitle,
+  getSkinDisplay,
+  getStrings,
+  setLang,
+} from './i18n.js';
 import { platform } from './platform.js';
 import { sfx } from './sound.js';
 import { fx } from './fx.js';
@@ -295,6 +304,7 @@ function applyTranslations(): void {
   S = getStrings();
   const lang = getLang();
   document.documentElement.lang = lang;
+  document.title = S.pageTitle;
   btnLang.textContent = lang.toUpperCase();
   document.querySelectorAll<HTMLElement>('[data-i18n]').forEach((el) => {
     const key = el.dataset.i18n;
@@ -305,10 +315,23 @@ function applyTranslations(): void {
       el.textContent = S.ui[key as keyof typeof S.ui];
     }
   });
+  inputName.placeholder = S.placeholders.inputName;
+  pingBadge.title = S.titles.pingBadge;
+  btnSound.title = S.titles.btnSound;
+  btnLeaveMatch.title = S.titles.btnLeaveMatch;
+  btnAvatar.title = S.titles.btnAvatar;
+  btnShareLink.title = S.titles.btnShareLink;
+  btnStartRankedBot.title = S.titles.btnRankedBot;
   btnRematch.textContent = S.ui.btnRematch;
   btnResultMenu.textContent = S.ui.btnMenu;
   btnLeaveLobby.textContent = S.ui.btnLeaveLobby;
   renderProfileUI();
+  if (!screenRun.classList.contains('hidden')) {
+    renderRunScreen();
+  }
+  if (roomState === 'lobby' || roomState === 'countdown') {
+    renderLobbyUI();
+  }
 }
 
 btnLang.addEventListener('click', () => {
@@ -483,7 +506,8 @@ function renderRunUI(): void {
       } else if (opt.kind === 'replace_slot') {
         const def = config.abilities[opt.abilityId];
         const nm = def ? getAbilityDisplayName(def.id, def.name) : opt.abilityId;
-        btn.innerHTML = `<div style="font-size:14px;font-weight:800;color:${def ? COL[def.color] : '#fff'}">✨ ${isEn ? 'Equip in Slot' : 'В слот'} [${opt.slotIndex + 1}]: ${nm} ★${opt.level}</div><div style="font-size:11.5px;color:#cbd5e1;font-weight:500">${def?.description ?? ''}</div>`;
+        const desc = def ? getAbilityDisplayDesc(def.id, def.description) : '';
+        btn.innerHTML = `<div style="font-size:14px;font-weight:800;color:${def ? COL[def.color] : '#fff'}">✨ ${isEn ? 'Equip in Slot' : 'В слот'} [${opt.slotIndex + 1}]: ${nm} ★${opt.level}</div><div style="font-size:11.5px;color:#cbd5e1;font-weight:500">${desc}</div>`;
       } else {
         btn.style.borderColor = '#22c55e';
         btn.innerHTML = `<div style="font-size:14px;font-weight:800;color:#4ade80">💚 ${isEn ? 'Repair Hull' : 'Восстановить HP'}: +${opt.amount} HP</div>`;
@@ -693,7 +717,7 @@ function addMsg(t: string): void {
 }
 
 function savePlayerName(): string {
-  const val = inputName.value.trim() || 'Игрок';
+  const val = inputName.value.trim() || S.defaultPlayerName;
   localStorage.setItem('dual_tetris_name', val);
   return val;
 }
@@ -722,17 +746,24 @@ function renderProfileUI(): void {
   const totalAbilities = Object.keys(config.abilities).length;
   const ownedCount = Object.keys(myProfile.ownedAbilities).length;
   const leagueDef = getLeagueByRating(myProfile.rating ?? 500, config);
+  const leagueName = getLeagueDisplayName(leagueDef.id, leagueDef.name);
   btnAvatar.textContent = myProfile.avatar || myAvatar;
   profileCoinsEl.textContent = `🪙 ${myProfile.coins}`;
   chestsCoinsEl.textContent = `🪙 ${myProfile.coins}`;
-  profileStatsText.textContent = `${leagueDef.icon} ${myProfile.rating ?? 500} 🏆 • Ур.${myProfile.level ?? 1} • ${myProfile.stats.wins}/${myProfile.stats.matches} побед`;
-  btnOpenInventory.textContent = `🎒 Колода (${ownedCount}/${totalAbilities})`;
+  profileStatsText.textContent = S.profileStats(
+    leagueDef.icon,
+    myProfile.rating ?? 500,
+    myProfile.level ?? 1,
+    myProfile.stats.wins,
+    myProfile.stats.matches
+  );
+  btnOpenInventory.textContent = S.deckBtn(ownedCount, totalAbilities);
   inventoryCountEl.textContent = `${ownedCount}/${totalAbilities}`;
 
   // Баннер лиги в окне рейтингового поиска (Фаза 4)
   mmLeagueBannerEl.innerHTML = `
-    <div style="font-size:15px;font-weight:900">${leagueDef.icon} Лига: ${leagueDef.name} (${myProfile.rating ?? 500} 🏆)</div>
-    <div style="font-size:11.5px;color:#cbd5e1;margin-top:2px">Твой баланс: <b style="color:#fde047">${myProfile.coins} 🪙</b></div>
+    <div style="font-size:15px;font-weight:900">${S.leagueBannerTitle(leagueDef.icon, leagueName, myProfile.rating ?? 500)}</div>
+    <div style="font-size:11.5px;color:#cbd5e1;margin-top:2px">${S.yourBalance(myProfile.coins)}</div>
   `;
 
   // Заполнение окна Статистики и Лиг (Фаза 4)
@@ -742,10 +773,10 @@ function renderProfileUI(): void {
       : 0;
   statsSummaryBoxEl.innerHTML = `
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
-      <div>🏆 Рейтинг: <b>${leagueDef.icon} ${myProfile.rating ?? 500}</b> (${leagueDef.name})</div>
-      <div>📈 Winrate: <b>${winrate}%</b> (${myProfile.stats.wins}В / ${myProfile.stats.losses}П)</div>
-      <div>🔥 Серия побед: <b>${myProfile.stats.currentStreak ?? 0}</b></div>
-      <div>👑 Рекорд серии: <b>${myProfile.stats.bestStreak ?? 0}</b></div>
+      <div>${S.statsRating(leagueDef.icon, myProfile.rating ?? 500, leagueName)}</div>
+      <div>${S.statsWinrate(winrate, myProfile.stats.wins, myProfile.stats.losses)}</div>
+      <div>${S.statsStreak(myProfile.stats.currentStreak ?? 0)}</div>
+      <div>${S.statsBestStreak(myProfile.stats.bestStreak ?? 0)}</div>
     </div>
   `;
 
@@ -754,7 +785,7 @@ function renderProfileUI(): void {
     const isCur = lg.id === leagueDef.id;
     const chip = document.createElement('div');
     chip.className = `slot-chip${isCur ? ' active-slot' : ''}`;
-    chip.innerHTML = `<div>${lg.icon} ${lg.name}</div><div style="font-size:9.5px;color:#94a3b8">${lg.minRating}+</div>`;
+    chip.innerHTML = `<div>${lg.icon} ${getLeagueDisplayName(lg.id, lg.name)}</div><div style="font-size:9.5px;color:#94a3b8">${lg.minRating}+</div>`;
     statsLeaguesListEl.append(chip);
   }
 
@@ -762,13 +793,14 @@ function renderProfileUI(): void {
     (a, b) => b[1] - a[1]
   );
   if (usageEntries.length === 0) {
-    statsAbilitiesBoxEl.textContent = 'Пока не использовано ни одной способности в матчах.';
+    statsAbilitiesBoxEl.textContent = S.statsNoAbilities;
   } else {
     statsAbilitiesBoxEl.innerHTML = usageEntries
       .slice(0, 4)
       .map(([abId, cnt]) => {
         const d = config.abilities[abId];
-        return `<span class="badge badge-wait" style="margin-right:4px">${d ? d.name : abId}: ${cnt}×</span>`;
+        const abName = d ? getAbilityDisplayName(d.id, d.name) : abId;
+        return `<span class="badge badge-wait" style="margin-right:4px">${abName}: ${cnt}×</span>`;
       })
       .join(' ');
   }
@@ -776,7 +808,7 @@ function renderProfileUI(): void {
   statsHistoryListEl.innerHTML = '';
   const hist = myProfile.matchHistory ?? [];
   if (hist.length === 0) {
-    statsHistoryListEl.innerHTML = `<div style="color:#64748b;font-size:12px">История матчей пока пуста.</div>`;
+    statsHistoryListEl.innerHTML = `<div style="color:#64748b;font-size:12px">${S.statsNoHistory}</div>`;
   } else {
     for (const h of hist) {
       const row = document.createElement('div');
@@ -789,10 +821,10 @@ function renderProfileUI(): void {
       row.innerHTML = `
         <div style="flex:1">
           <div style="font-weight:700;font-size:12.5px">
-            ${isWin ? '🏆 Победа' : isDraw ? '🤝 Ничья' : '💀 Поражение'} vs ${h.opponentName}
-            ${h.bet > 0 ? `<span class="badge badge-ready" style="margin-left:4px">Ставка ${h.bet} 🪙</span>` : ''}
+            ${S.statsHistoryResult(isWin ? 'win' : isDraw ? 'draw' : 'loss')} vs ${h.opponentName}
+            ${h.bet > 0 ? `<span class="badge badge-ready" style="margin-left:4px">${S.statsHistoryBet(h.bet)}</span>` : ''}
           </div>
-          <div style="font-size:11px;color:#94a3b8">Счёт HP: ${h.myHp} : ${h.oppHp}</div>
+          <div style="font-size:11px;color:#94a3b8">${S.statsHistoryHp(h.myHp, h.oppHp)}</div>
         </div>
         <div style="text-align:right;font-size:11.5px;font-weight:700">
           <div style="color:${h.ratingDelta >= 0 ? '#4ade80' : '#fda4af'}">${rSign} 🏆</div>
@@ -816,13 +848,14 @@ function renderProfileUI(): void {
   for (const sk of Object.values(config.economy.skins)) {
     const isOwned = ownedSkins.includes(sk.id);
     const isEq = equippedSkin === sk.id;
+    const skText = getSkinDisplay(sk.id, sk.name, sk.description);
     const card = document.createElement('div');
     card.className = 'chest-card';
     if (isEq) card.style.borderColor = '#22c55e';
     card.innerHTML = `
       <div style="font-size:22px">${skinIcons[sk.id] ?? '🟩'}</div>
-      <div style="font-weight:800;font-size:12.5px">${sk.name}</div>
-      <div style="font-size:10.5px;color:#94a3b8">${sk.description}</div>
+      <div style="font-weight:800;font-size:12.5px">${skText.name}</div>
+      <div style="font-size:10.5px;color:#94a3b8">${skText.desc}</div>
     `;
     const btn = document.createElement('button');
     btn.style.width = '100%';
@@ -830,7 +863,7 @@ function renderProfileUI(): void {
     btn.style.fontSize = '12px';
     btn.className = isEq ? 'btn btn-primary' : isOwned ? 'btn btn-secondary' : 'btn btn-blue';
     btn.disabled = isEq;
-    btn.textContent = isEq ? 'Выбран ✓' : isOwned ? 'Выбрать' : `🪙 ${sk.price}`;
+    btn.textContent = isEq ? S.skinEquipped : isOwned ? S.skinEquip : `🪙 ${sk.price}`;
     btn.addEventListener('click', () => {
       sendMsg({
         type: 'buy_or_equip_skin',
@@ -848,16 +881,16 @@ function renderProfileUI(): void {
     const rem = myProfile.daily.bossAttemptsRemaining;
     const adUsed = myProfile.daily.adAttemptsUsedToday;
     const maxAd = config.economy.dailyBossMaxAdAttempts;
-    bossAttemptsLabelEl.textContent = `Попыток сегодня: ${rem}`;
-    adStatusTextEl.textContent = `Доп. попытки за рекламу сегодня: ${maxAd - adUsed} из ${maxAd}`;
+    bossAttemptsLabelEl.textContent = S.bossAttempts(rem);
+    adStatusTextEl.textContent = S.adAttemptsLeft(maxAd - adUsed, maxAd);
     btnWatchAd.disabled = adUsed >= maxAd;
 
     const claimableCount = myProfile.daily.quests.filter(
       (q) => q.progress >= q.target && !q.claimed
     ).length;
     btnOpenQuests.textContent =
-      claimableCount > 0 ? `📋 Задания (${claimableCount}!)` : '📋 Задания дня';
-    questsDateLabelEl.textContent = `День UTC: ${myProfile.daily.dateUtc} • Сброс в 00:00 UTC`;
+      claimableCount > 0 ? S.questsBtnBadge(claimableCount) : S.ui.btnQuests;
+    questsDateLabelEl.textContent = S.questsDate(myProfile.daily.dateUtc);
 
     questsListEl.innerHTML = '';
     for (const q of myProfile.daily.quests) {
@@ -868,9 +901,9 @@ function renderProfileUI(): void {
       const info = document.createElement('div');
       info.style.flex = '1';
       info.innerHTML = `
-        <div style="font-weight:700;font-size:13px">${q.title}</div>
+        <div style="font-weight:700;font-size:13px">${getQuestDisplayTitle(q.id, q.title)}</div>
         <div style="font-size:11.5px;color:#94a3b8;margin-top:2px">
-          Прогресс: <b>${q.progress}/${q.target}</b> • Награда: <span style="color:#fde047">+${q.rewardCoins} 🪙</span> и <span style="color:#38bdf8">+${q.rewardXp} XP</span>
+          ${S.questProgress(q.progress, q.target, q.rewardCoins, q.rewardXp)}
         </div>
       `;
       item.append(info);
@@ -884,7 +917,7 @@ function renderProfileUI(): void {
       qBtn.style.padding = '7px 10px';
       qBtn.style.fontSize = '12px';
       qBtn.disabled = q.claimed || !done;
-      qBtn.textContent = q.claimed ? 'Получено ✓' : done ? 'Забрать!' : `${q.progress}/${q.target}`;
+      qBtn.textContent = q.claimed ? S.questClaimed : done ? S.questClaim : `${q.progress}/${q.target}`;
       if (done && !q.claimed) {
         qBtn.addEventListener('click', () => {
           sendMsg({
@@ -910,9 +943,9 @@ function renderProfileUI(): void {
     chip.className = `slot-chip${selectedLoadoutSlotIdx === i ? ' active-slot' : ''}`;
     if (def) {
       chip.style.borderColor = selectedLoadoutSlotIdx === i ? '#38bdf8' : COL[def.color];
-      chip.innerHTML = `<div style="color:${COL[def.color]}">[${i + 1}] ${def.name}</div><div style="font-size:10px;color:#94a3b8">Ур.${owned?.level ?? 1} • ${def.energyCost} эн.</div>`;
+      chip.innerHTML = `<div style="color:${COL[def.color]}">[${i + 1}] ${getAbilityDisplayName(def.id, def.name)}</div><div style="font-size:10px;color:#94a3b8">${S.slotEnergy(owned?.level ?? 1, def.energyCost)}</div>`;
     } else {
-      chip.innerHTML = `<div>[${i + 1}] Пусто</div>`;
+      chip.innerHTML = `<div>[${i + 1}] ${S.emptySlot}</div>`;
     }
     chip.addEventListener('click', () => {
       selectedLoadoutSlotIdx = i;
@@ -921,15 +954,9 @@ function renderProfileUI(): void {
     inventoryLoadoutSlotsEl.append(chip);
   }
 
-  // Отрисовка списка всех 16 способностей
+  // Отрисовка списка всех способностей
   inventoryListEl.innerHTML = '';
   const allDefs = Object.values(config.abilities);
-  const rarityLabels: Record<string, string> = {
-    common: 'Обычная',
-    rare: 'Редкая',
-    epic: 'Эпическая',
-    legendary: 'Легендарная',
-  };
 
   for (const def of allDefs) {
     const owned = myProfile.ownedAbilities[def.id];
@@ -942,12 +969,12 @@ function renderProfileUI(): void {
     infoDiv.style.flex = '1';
     infoDiv.innerHTML = `
       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-        <strong style="font-size:13.5px;color:${COL[def.color]}">${def.name}</strong>
-        <span class="rarity-tag rarity-${def.rarity}">${rarityLabels[def.rarity] ?? def.rarity}</span>
-        ${owned ? `<span style="font-size:11px;color:#fde047;font-weight:700">Ур.${owned.level}</span>` : '<span style="font-size:11px;color:#64748b">🔒 В сундуках</span>'}
+        <strong style="font-size:13.5px;color:${COL[def.color]}">${getAbilityDisplayName(def.id, def.name)}</strong>
+        <span class="rarity-tag rarity-${def.rarity}">${S.rarities[def.rarity] ?? def.rarity}</span>
+        ${owned ? `<span style="font-size:11px;color:#fde047;font-weight:700">${S.levelShort(owned.level)}</span>` : `<span style="font-size:11px;color:#64748b">${S.lockedInChests}</span>`}
         <span style="font-size:11px;color:#94a3b8">⚡ ${def.energyCost}</span>
       </div>
-      <div style="font-size:11.5px;color:#cbd5e1;margin-top:3px">${def.description}</div>
+      <div style="font-size:11.5px;color:#cbd5e1;margin-top:3px">${getAbilityDisplayDesc(def.id, def.description)}</div>
     `;
 
     item.append(infoDiv);
@@ -957,7 +984,9 @@ function renderProfileUI(): void {
       btn.className = isEquipped ? 'btn btn-secondary' : 'btn btn-blue';
       btn.style.padding = '7px 10px';
       btn.style.fontSize = '12px';
-      btn.textContent = isEquipped ? `Слот ${myProfile.loadout.indexOf(def.id) + 1}` : `В слот ${selectedLoadoutSlotIdx + 1}`;
+      btn.textContent = isEquipped
+        ? S.inSlot(myProfile.loadout.indexOf(def.id) + 1)
+        : S.toSlot(selectedLoadoutSlotIdx + 1);
       btn.addEventListener('click', () => {
         if (!myProfile) return;
         const nextLoadout = [...myProfile.loadout] as [
@@ -983,7 +1012,8 @@ function renderProfileUI(): void {
 
 function showChestReward(reward: ChestRewardResult): void {
   const def = config.abilities[reward.abilityId];
-  const name = def ? def.name : reward.abilityId;
+  const name = def ? getAbilityDisplayName(def.id, def.name) : reward.abilityId;
+  const desc = def ? getAbilityDisplayDesc(def.id, def.description) : '';
   const col = def ? COL[def.color] : '#38bdf8';
   chestRewardBoxEl.classList.remove('hidden');
   chestRewardBoxEl.classList.remove('chest-pop');
@@ -991,11 +1021,11 @@ function showChestReward(reward: ChestRewardResult): void {
   chestRewardBoxEl.classList.add('chest-pop');
   chestRewardBoxEl.innerHTML = `
     <div style="font-size:12px;font-weight:800;color:#fde047">
-      ${reward.isNew ? '✨ НОВАЯ СПОСОБНОСТЬ ОТКРЫТА!' : `⬆️ ДУБЛИКАТ: УРОВЕНЬ ПОВЫШЕН ДО ${reward.newLevel}!`}
+      ${reward.isNew ? S.chestNewAbility : S.chestDuplicate(reward.newLevel)}
     </div>
     <div style="font-size:19px;font-weight:900;color:${col};margin:4px 0">${name}</div>
-    <div style="font-size:12px;color:#cbd5e1">${def?.description ?? ''}</div>
-    ${reward.refundCoins > 0 ? `<div style="font-size:12px;color:#4ade80;margin-top:4px">Макс. уровень! Возврат: +${reward.refundCoins} 🪙</div>` : ''}
+    <div style="font-size:12px;color:#cbd5e1">${desc}</div>
+    ${reward.refundCoins > 0 ? `<div style="font-size:12px;color:#4ade80;margin-top:4px">${S.chestMaxRefund(reward.refundCoins)}</div>` : ''}
   `;
   sfx.chest();
   fx.burst(CW / 2, CH / 2, '#fde047', 40, 220, 4, 120);
@@ -1047,12 +1077,12 @@ function renderArenaUI(
   btnPostChallenge.classList.toggle('hidden', Boolean(myCh));
   btnCancelChallenge.classList.toggle('hidden', !myCh);
   if (myCh) {
-    mmStatusBoxEl.textContent = `📢 Твой вызов (ставка ${myCh.bet} 🪙) висит на доске — ждём соперника!`;
+    mmStatusBoxEl.textContent = S.arenaMyChallenge(myCh.bet);
   }
 
   arenaChallengesListEl.innerHTML = '';
   if (challenges.length === 0) {
-    arenaChallengesListEl.innerHTML = `<div style="color:#64748b;font-size:12px">Пока нет открытых вызовов. Нажми «📢 Вывесить вызов»!</div>`;
+    arenaChallengesListEl.innerHTML = `<div style="color:#64748b;font-size:12px">${S.arenaNoChallenges}</div>`;
   } else {
     for (const c of challenges) {
       const lg = getLeagueByRating(c.hostRating, config);
@@ -1066,7 +1096,7 @@ function renderArenaUI(
             ${c.hostAvatar} ${c.hostName} <span style="color:#fde047">${lg.icon} ${c.hostRating}</span>
           </div>
           <div style="font-size:11px;color:#94a3b8">
-            ${c.bet > 0 ? `💰 Ставка Coin Duel: <b style="color:#fde047">${c.bet} 🪙</b> (банк ${c.bet * 2} 🪙)` : '⚔️ Рейтинговый бой без ставки'}
+            ${c.bet > 0 ? S.arenaChallengeBet(c.bet) : S.arenaChallengeFree}
           </div>
         </div>
       `;
@@ -1075,7 +1105,7 @@ function renderArenaUI(
         acceptBtn.className = 'btn btn-primary';
         acceptBtn.style.padding = '7px 11px';
         acceptBtn.style.fontSize = '12px';
-        acceptBtn.textContent = '⚔️ Принять!';
+        acceptBtn.textContent = S.arenaAccept;
         acceptBtn.addEventListener('click', () => {
           sendMsg({ type: 'accept_challenge', challengeId: c.id });
         });
@@ -1083,7 +1113,7 @@ function renderArenaUI(
       } else {
         const badge = document.createElement('span');
         badge.className = 'badge badge-ready';
-        badge.textContent = 'Твой вызов';
+        badge.textContent = S.arenaYourChallenge;
         row.append(badge);
       }
       arenaChallengesListEl.append(row);
@@ -1093,7 +1123,7 @@ function renderArenaUI(
   arenaOnlineListEl.innerHTML = '';
   const others = onlinePlayers.filter((p) => p.playerId !== myPlayerId);
   if (others.length === 0) {
-    arenaOnlineListEl.innerHTML = `<div style="color:#64748b;font-size:12px">Сейчас кроме тебя никого нет в меню.</div>`;
+    arenaOnlineListEl.innerHTML = `<div style="color:#64748b;font-size:12px">${S.arenaNoOnline}</div>`;
   } else {
     for (const p of others) {
       const lg = getLeagueByRating(p.rating, config);
@@ -1104,7 +1134,7 @@ function renderArenaUI(
           <div style="font-weight:800;font-size:12.5px">
             🟢 ${p.avatar} ${p.name} <span style="color:#fde047">${lg.icon} ${p.rating}</span>
           </div>
-          <div style="font-size:11px;color:#94a3b8">${p.inMatch ? 'В бою...' : 'Свободен для дуэли'}</div>
+          <div style="font-size:11px;color:#94a3b8">${p.inMatch ? S.arenaInMatch : S.arenaAvailable}</div>
         </div>
       `;
       const duelBtn = document.createElement('button');
@@ -1112,15 +1142,14 @@ function renderArenaUI(
       duelBtn.style.padding = '7px 10px';
       duelBtn.style.fontSize = '12px';
       duelBtn.disabled = p.inMatch;
-      duelBtn.textContent =
-        selectedMmBet > 0 ? `⚔️ Вызвать (${selectedMmBet} 🪙)` : '⚔️ Вызвать';
+      duelBtn.textContent = S.arenaChallengeBtn(selectedMmBet);
       duelBtn.addEventListener('click', () => {
         sendMsg({
           type: 'send_direct_duel',
           targetPlayerId: p.playerId,
           bet: selectedMmBet,
         });
-        mmStatusBoxEl.textContent = `📨 Вызов отправлен игроку ${p.name}! Ожидаем ответа...`;
+        mmStatusBoxEl.textContent = S.arenaSentChallenge(p.name);
       });
       row.append(duelBtn);
       arenaOnlineListEl.append(row);
@@ -1217,15 +1246,15 @@ btnWatchAd.addEventListener('click', () => {
   platform.showRewardedAd(grantRewardedAdAttempt, () => {
     let secLeft = 5;
     btnWatchAd.disabled = true;
-    btnWatchAd.textContent = `🎬 Реклама идёт... (${secLeft} с)`;
+    btnWatchAd.textContent = S.adWatching(secLeft);
     adTimerId = setInterval(() => {
       secLeft -= 1;
       if (secLeft > 0) {
-        btnWatchAd.textContent = `🎬 Реклама идёт... (${secLeft} с)`;
+        btnWatchAd.textContent = S.adWatching(secLeft);
       } else {
         if (adTimerId) clearInterval(adTimerId);
         adTimerId = null;
-        btnWatchAd.textContent = '🎬 Смотреть рекламу (+1 попытка)';
+        btnWatchAd.textContent = S.adWatchBtn;
         grantRewardedAdAttempt();
       }
     }, 1000);
@@ -1274,7 +1303,7 @@ function renderLobbyUI(countdownSec?: number): void {
       const isMe = p.index === youIndex;
       const nameDiv = document.createElement('div');
       nameDiv.className = 'player-name';
-      nameDiv.textContent = `${p.name}${isMe ? ' (Ты)' : ''}`;
+      nameDiv.textContent = `${p.name}${isMe ? ` (${S.youShort})` : ''}`;
 
       const badge = document.createElement('span');
       if (!p.connected) {
@@ -1329,10 +1358,10 @@ function waveUToScreenY(u: number): number {
 }
 
 function getPlayerLabel(idx: 0 | 1): string {
-  if (idx === youIndex) return 'Ты';
+  if (idx === youIndex) return S.youShort;
   const opp = roomPlayers.find((p) => p.index === idx);
-  if (opp?.isBot) return 'Бот';
-  return opp?.name || 'Соперник';
+  if (opp?.isBot) return S.botShort;
+  return opp?.name || S.opponentShort;
 }
 
 function processGameEvents(events: GameEvent[]): void {
@@ -1387,7 +1416,7 @@ function processGameEvents(events: GameEvent[]): void {
           const opp = ev.target !== youIndex;
           const my = (opp ? ET : MT) + BH / 2;
           fx.lineBurst(BX, BX + BW, my, '#7dd3fc', 40);
-          fx.float(CW / 2, my, '❄ ЗАМОРОЗКА', '#bae6fd', 22);
+          fx.float(CW / 2, my, S.frozenFloat, '#bae6fd', 22);
           sfx.freeze();
         }
         break;
@@ -1437,7 +1466,7 @@ function processGameEvents(events: GameEvent[]): void {
         addMsg(S.msgOverflow(getPlayerLabel(ev.player), ev.damage));
         sfx.impact();
         fx.shake(ev.player === youIndex ? 8 : 3, 0.4);
-        fx.float(CW / 2, (ev.player === youIndex ? MT : ET) + 30, `ПЕРЕПОЛНЕНИЕ −${ev.damage}`, '#fb7185', 18);
+        fx.float(CW / 2, (ev.player === youIndex ? MT : ET) + 30, S.overflowFloat(ev.damage), '#fb7185', 18);
         break;
       }
       case 'energy_gain': {
@@ -1641,7 +1670,7 @@ function connectWebSocket(onOpen?: () => void): void {
     if (msg.type === 'pong') {
       const rtt = Math.max(1, Math.round(performance.now() - msg.t));
       const dot = rtt < 60 ? '🟢' : rtt < 130 ? '🟡' : '🔴';
-      pingBadge.textContent = `${dot} ${rtt} мс`;
+      pingBadge.textContent = `${dot} ${S.pingMs(rtt)}`;
       return;
     }
 
@@ -1690,9 +1719,9 @@ function connectWebSocket(onOpen?: () => void): void {
         <div style="font-size:18px;font-weight:800;margin-bottom:4px">
           ${c.hostAvatar} ${c.hostName} (${lg.icon} ${c.hostRating} 🏆)
         </div>
-        <div>вызывает тебя на рейтинговую дуэль!</div>
+        <div>${S.incomingDuelLine}</div>
         <div style="margin-top:6px;font-weight:800;color:#fde047">
-          ${c.bet > 0 ? `💰 Ставка Coin Duel: ${c.bet} 🪙 (банк ${c.bet * 2} 🪙)` : '⚔️ Обычный рейтинговый бой (без ставки)'}
+          ${c.bet > 0 ? S.incomingDuelBet(c.bet) : S.incomingDuelFree}
         </div>
       `;
       screenIncomingDuel.classList.remove('hidden');
@@ -1701,8 +1730,8 @@ function connectWebSocket(onOpen?: () => void): void {
     }
 
     if (msg.type === 'duel_declined') {
-      mmStatusBoxEl.textContent = `❌ Игрок ${msg.byName} отклонил вызов.`;
-      showError(`Игрок ${msg.byName} отклонил вызов на дуэль.`);
+      mmStatusBoxEl.textContent = S.duelDeclined(msg.byName);
+      showError(S.duelDeclined(msg.byName));
       return;
     }
 
@@ -1718,19 +1747,18 @@ function connectWebSocket(onOpen?: () => void): void {
         msg.code === 'TARGET_BUSY' ||
         msg.code === 'CHALLENGE_EXPIRED'
       ) {
-        mmStatusBoxEl.textContent = msg.message || 'Ошибка вызова';
-        showError(msg.message || 'Ошибка вызова');
+        mmStatusBoxEl.textContent = msg.message || S.errChallenge;
+        showError(msg.message || S.errChallenge);
         return;
       }
       if (msg.code === 'NO_BOSS_ATTEMPTS') {
-        botsErrorEl.textContent =
-          msg.message || 'Попытки на Босса закончились! Посмотри рекламу внизу.';
+        botsErrorEl.textContent = msg.message || S.errNoBossAttempts;
         botsErrorEl.classList.remove('hidden');
         return;
       }
       if (msg.code === 'NOT_ENOUGH_COINS') {
         chestRewardBoxEl.classList.remove('hidden');
-        chestRewardBoxEl.innerHTML = `<div style="color:#fda4af;font-weight:700">Недостаточно монет 🪙! Побеждай в матчах, чтобы заработать монеты.</div>`;
+        chestRewardBoxEl.innerHTML = `<div style="color:#fda4af;font-weight:700">${S.errNotEnoughCoins}</div>`;
         return;
       }
       if (msg.code === 'ROOM_NOT_FOUND') {
@@ -1866,18 +1894,21 @@ function connectWebSocket(onOpen?: () => void): void {
       const xp = msg.xpEarned?.[youIndex] ?? 0;
       const rDelta = msg.ratingDelta?.[youIndex] ?? 0;
       const newR = msg.newRating?.[youIndex];
-      let rewardHtml = earned > 0 ? `+${earned} 🪙 Монет` : '0 🪙';
+      let rewardHtml = S.resultCoins(earned);
       if (xp > 0) rewardHtml += ` • +${xp} XP`;
       if (newR !== undefined) {
         const rSign = rDelta >= 0 ? `+${rDelta}` : `${rDelta}`;
-        rewardHtml += `<div style="font-size:14px;color:${rDelta >= 0 ? '#4ade80' : '#fda4af'};margin-top:3px">🏆 Рейтинг: ${rSign} (${newR})</div>`;
+        rewardHtml += `<div style="font-size:14px;color:${rDelta >= 0 ? '#4ade80' : '#fda4af'};margin-top:3px">${S.resultRating(rSign, newR)}</div>`;
       }
       if (msg.betPot && msg.betPot > 0 && msg.winner === youIndex) {
-        rewardHtml += `<div style="font-size:13px;color:#fde047;margin-top:3px">💰 Выигрыш банка Coin Duel: ${msg.betPot} 🪙!</div>`;
+        rewardHtml += `<div style="font-size:13px;color:#fde047;margin-top:3px">${S.resultBetPot(msg.betPot)}</div>`;
       }
       if (msg.bonusChestReward) {
         const bDef = config.abilities[msg.bonusChestReward.abilityId];
-        rewardHtml += `<div style="font-size:13px;color:#4ade80;margin-top:4px">🪵 Трофей Босса Дня: ${bDef ? bDef.name : msg.bonusChestReward.abilityId} (Ур.${msg.bonusChestReward.newLevel})!</div>`;
+        const bName = bDef
+          ? getAbilityDisplayName(bDef.id, bDef.name)
+          : msg.bonusChestReward.abilityId;
+        rewardHtml += `<div style="font-size:13px;color:#4ade80;margin-top:4px">${S.resultBossLoot(bName, msg.bonusChestReward.newLevel)}</div>`;
       }
       resultCoinsEarnedEl.innerHTML = rewardHtml;
 
@@ -1898,7 +1929,7 @@ function connectWebSocket(onOpen?: () => void): void {
   });
 
   ws.addEventListener('close', () => {
-    pingBadge.textContent = '🔴 офлайн';
+    pingBadge.textContent = S.pingOffline;
     if (roomState === 'playing' || roomState === 'lobby' || roomState === 'countdown') {
       setTimeout(() => connectWebSocket(), 1200);
     }
@@ -1916,7 +1947,7 @@ btnCreateRoom.addEventListener('click', () => {
 btnJoinRoom.addEventListener('click', () => {
   const code = inputRoomCode.value.trim().toUpperCase();
   if (code.length < 4) {
-    showError('Введи 5-буквенный код комнаты');
+    showError(S.errEnterRoomCode);
     return;
   }
   const name = savePlayerName();
@@ -1950,7 +1981,7 @@ btnCopyLink.addEventListener('click', async () => {
       btnCopyLink.textContent = S.copyLink;
     }, 2000);
   } catch {
-    prompt('Скопируй ссылку и отправь жене:', url);
+    prompt(S.copyLinkPrompt, url);
   }
 });
 
@@ -1959,8 +1990,8 @@ btnShareLink.addEventListener('click', async () => {
   if (navigator.share) {
     try {
       await navigator.share({
-        title: 'NEON WAVE DUEL — Дуэль',
-        text: `Заходи сыграть дуэль в NEON WAVE DUEL! Код: ${roomCode}`,
+        title: S.shareTitle,
+        text: S.shareText(roomCode),
         url,
       });
       return;
@@ -2149,7 +2180,7 @@ canvas.addEventListener(
 function renderLeaderboard(entries: LeaderboardEntry[]): void {
   statsLeaderboardListEl.innerHTML = '';
   if (entries.length === 0) {
-    statsLeaderboardListEl.innerHTML = `<div style="color:#64748b;font-size:12px">Пока нет игроков в рейтинге.</div>`;
+    statsLeaderboardListEl.innerHTML = `<div style="color:#64748b;font-size:12px">${S.leaderboardEmpty}</div>`;
     return;
   }
   for (const e of entries) {
@@ -2164,7 +2195,7 @@ function renderLeaderboard(entries: LeaderboardEntry[]): void {
         <span>${medal}</span>
         <span>${e.online ? '🟢' : '⚪'}</span>
         <span>${e.avatar}</span>
-        <span>${e.name}${isMe ? ' (Ты)' : ''}</span>
+        <span>${e.name}${isMe ? ` (${S.youShort})` : ''}</span>
       </div>
       <div style="display:flex;align-items:center;gap:6px">
         <span style="font-size:12px;font-weight:800;color:#fde047">${lg.icon} ${e.rating} 🏆</span>
@@ -2175,7 +2206,7 @@ function renderLeaderboard(entries: LeaderboardEntry[]): void {
       btn.className = 'btn btn-blue';
       btn.style.padding = '4px 8px';
       btn.style.fontSize = '11px';
-      btn.textContent = '⚔️ Дуэль';
+      btn.textContent = S.leaderboardDuelBtn;
       btn.addEventListener('click', () => {
         sendMsg({
           type: 'send_direct_duel',
@@ -2184,7 +2215,7 @@ function renderLeaderboard(entries: LeaderboardEntry[]): void {
         });
         screenStats.classList.add('hidden');
         screenMatchmaking.classList.remove('hidden');
-        mmStatusBoxEl.textContent = `📨 Вызов отправлен игроку ${e.name}! Ожидаем ответа...`;
+        mmStatusBoxEl.textContent = S.arenaSentChallenge(e.name);
       });
       row.querySelector('div:last-child')?.append(btn);
     }
@@ -2590,7 +2621,7 @@ function renderLoop(now: number): void {
       g2.fillText(S.pausedBanner, CW / 2, CH / 2 - 10);
       g2.fillStyle = '#cbd5e1';
       g2.font = '14px system-ui';
-      g2.fillText(`Осталось: ${pauseRemainingSec} сек.`, CW / 2, CH / 2 + 16);
+      g2.fillText(S.pauseLeft(pauseRemainingSec), CW / 2, CH / 2 + 16);
     }
   }
 

@@ -439,7 +439,7 @@
 <body>
   <div id="app">
     <div class="hud-top-bar">
-      <span id="ping-badge" class="ping-badge" title="Задержка сети">-- мс</span>
+      <span id="ping-badge" class="ping-badge" title="Network latency">--</span>
       <button id="btn-lang" class="icon-btn" title="Language / Язык">RU</button>
       <button id="btn-help" class="icon-btn" title="Как играть / How to play">?</button>
       <button id="btn-sound" class="icon-btn" title="Звук и вибрация">🔊</button>
@@ -461,24 +461,24 @@
           <button id="btn-avatar" class="avatar-btn" title="Сменить аватар">👾</button>
           <div style="flex:1; min-width:0">
             <input id="input-name" class="text-input" style="padding:7px 10px; font-size:14px" type="text" maxlength="18" placeholder="Твой никнейм" />
-            <div id="profile-stats-text" style="font-size:11px; color:#94a3b8; margin-top:3px">🏆 0 побед • 0 матчей</div>
+            <div id="profile-stats-text" style="font-size:11px; color:#94a3b8; margin-top:3px">🏆 500</div>
           </div>
           <div id="profile-coins" class="coins-pill">🪙 150</div>
         </div>
 
         <div class="row">
           <button id="btn-open-inventory" class="btn btn-secondary" style="flex:1; padding:10px">
-            🎒 Колода (4/16)
+            🎒 Колода (4/32)
           </button>
           <button id="btn-open-chests" class="btn btn-secondary" style="flex:1; padding:10px; border-color:#facc15; color:#fde047" data-i18n="btnChests">
             🎁 Сундуки
           </button>
-          <button id="btn-open-stats" class="btn btn-secondary" style="padding:10px" title="Лиги и Статистика" data-i18n="btnStats">
+          <button id="btn-open-stats" class="btn btn-secondary" style="padding:10px" data-i18n="btnStats">
             📊 Лиги
           </button>
         </div>
 
-        <button id="btn-open-run" class="btn btn-primary" style="background:linear-gradient(135deg,#8b5cf6,#ec4899); box-shadow:0 4px 18px rgba(139,92,246,0.4)">
+        <button id="btn-open-run" class="btn btn-primary" style="background:linear-gradient(135deg,#8b5cf6,#ec4899); box-shadow:0 4px 18px rgba(139,92,246,0.4)" data-i18n="btnRun">
           🌌 Неоновый Забег (Roguelike · 10 этажей)
         </button>
 
@@ -507,42 +507,28 @@
             📋 Задания дня
           </button>
         </div>
-
-        <div class="rules-box">
-          <div><strong>Линии бьют волной и копят цветную энергию!</strong></div>
-          <div>Трать энергию на 4 способности внизу экрана (или клавиши 1–4):</div>
-          <div class="rules-grid">
-            <div>🟩 <b>Лечение</b> (+15 HP, 15 эн.)</div>
-            <div>🟦 <b>Заморозка</b> (2.5с, 20 эн.)</div>
-            <div>🟥 <b>Метеоры</b> (−5 бл., 18 эн.)</div>
-            <div>🟨 <b>Джокеры</b> (2×1×1, 16 эн.)</div>
-          </div>
-          <div style="margin-top:4px; color:#94a3b8; font-size:11.5px;">
-            📱 <b>Телефон:</b> свайп влево/вправо — двигать, тап или свайп вверх — вращать, резкий вниз — сброс, тап по кнопке внизу — способность!
-          </div>
-        </div>
       </div>
     </div>
 
     <!-- Экран лобби -->
     <div id="screen-lobby" class="overlay hidden">
       <div class="card">
-        <h2 class="logo-title" style="font-size:22px">КОМНАТА ДУЭЛИ</h2>
+        <h2 class="logo-title" style="font-size:22px" data-i18n="lobbyTitle">КОМНАТА ДУЭЛИ</h2>
         <div class="room-code-banner">
-          <div class="field-label">Код комнаты</div>
+          <div class="field-label" data-i18n="lobbyCodeLabel">Код комнаты</div>
           <div id="lobby-code" class="room-code-value">-----</div>
           <div id="lobby-link" class="room-link-text"></div>
         </div>
 
         <div class="row">
-          <button id="btn-copy-link" class="btn btn-blue" style="flex:1">📋 Скопировать ссылку</button>
+          <button id="btn-copy-link" class="btn btn-blue" style="flex:1" data-i18n="lobbyCopyLink">📋 Скопировать ссылку</button>
           <button id="btn-share-link" class="btn btn-secondary" title="Отправить ссылку">📤</button>
         </div>
 
         <div class="field-group">
-          <div class="field-label">Ставка дуэли (Coin Duel — победитель забирает 2× банк):</div>
+          <div class="field-label" data-i18n="lobbyBetLabel">Ставка дуэли (Coin Duel — победитель забирает 2× банк):</div>
           <div id="lobby-bet-buttons" class="row" style="flex-wrap:wrap">
-            <button data-bet="0" class="btn btn-secondary btn-room-bet" style="flex:1;padding:7px;font-size:12px">Без ставки</button>
+            <button data-bet="0" class="btn btn-secondary btn-room-bet" style="flex:1;padding:7px;font-size:12px" data-i18n="lobbyBetFree">Без ставки</button>
             <button data-bet="50" class="btn btn-secondary btn-room-bet" style="flex:1;padding:7px;font-size:12px">🪙 50</button>
             <button data-bet="100" class="btn btn-secondary btn-room-bet" style="flex:1;padding:7px;font-size:12px">🪙 100</button>
             <button data-bet="250" class="btn btn-secondary btn-room-bet" style="flex:1;padding:7px;font-size:12px">🪙 250</button>
@@ -551,14 +537,14 @@
         </div>
 
         <div class="field-group">
-          <div class="field-label">Участники</div>
+          <div class="field-label" data-i18n="lobbyPlayersLabel">Участники</div>
           <div id="lobby-players" class="players-list"></div>
         </div>
 
         <div id="lobby-countdown" style="text-align:center; font-size:22px; font-weight:900; color:#facc15;" class="hidden"></div>
 
-        <button id="btn-ready" class="btn btn-primary">ГОТОВ К БОЮ!</button>
-        <button id="btn-leave-lobby" class="btn btn-danger">Покинуть комнату</button>
+        <button id="btn-ready" class="btn btn-primary" data-i18n="lobbyReadyBtn">ГОТОВ К БОЮ!</button>
+        <button id="btn-leave-lobby" class="btn btn-danger" data-i18n="btnLeaveLobby">Покинуть комнату</button>
       </div>
     </div>
 
@@ -569,8 +555,8 @@
         <p id="result-subtitle" style="margin:0; color:#cbd5e1; font-size:15px"></p>
         <div id="result-coins-earned" style="font-size:18px; font-weight:800; color:#fde047"></div>
         <div id="result-rematch-status" style="font-size:13px; color:#38bdf8; min-height:18px"></div>
-        <button id="btn-rematch" class="btn btn-primary">🔄 Реванш</button>
-        <button id="btn-result-menu" class="btn btn-secondary">В главное меню</button>
+        <button id="btn-rematch" class="btn btn-primary" data-i18n="btnRematch">🔄 Реванш</button>
+        <button id="btn-result-menu" class="btn btn-secondary" data-i18n="btnMenu">В главное меню</button>
       </div>
     </div>
 
@@ -578,12 +564,12 @@
     <div id="screen-inventory" class="overlay hidden">
       <div class="card">
         <div style="display:flex; align-items:center; justify-content:space-between">
-          <h2 class="logo-title" style="font-size:20px">🎒 КОЛОДА И ИНВЕНТАРЬ</h2>
+          <h2 class="logo-title" style="font-size:20px" data-i18n="invTitle">🎒 КОЛОДА И ИНВЕНТАРЬ</h2>
           <button id="btn-close-inventory" class="icon-btn">✕</button>
         </div>
-        <div class="field-label">Выбери слот (1–4), затем нажми на способность ниже:</div>
+        <div class="field-label" data-i18n="invHint">Выбери слот (1–4), затем нажми на способность ниже:</div>
         <div id="inventory-loadout-slots" class="loadout-slots"></div>
-        <div class="field-label">Коллекция способностей (<span id="inventory-count">4/16</span>):</div>
+        <div class="field-label"><span data-i18n="invCollectionLabel">Коллекция способностей</span> (<span id="inventory-count">4/32</span>):</div>
         <div id="inventory-list" class="ability-list"></div>
       </div>
     </div>
@@ -592,7 +578,7 @@
     <div id="screen-chests" class="overlay hidden">
       <div class="card">
         <div style="display:flex; align-items:center; justify-content:space-between">
-          <h2 class="logo-title" style="font-size:20px">🎁 МАГАЗИН СУНДУКОВ</h2>
+          <h2 class="logo-title" style="font-size:20px" data-i18n="chestsTitle">🎁 МАГАЗИН СУНДУКОВ</h2>
           <div style="display:flex; align-items:center; gap:8px">
             <span id="chests-coins" class="coins-pill">🪙 150</span>
             <button id="btn-close-chests" class="icon-btn">✕</button>
@@ -602,30 +588,30 @@
         <div class="chest-grid">
           <div class="chest-card">
             <div style="font-size:28px">🪵</div>
-            <div style="font-weight:800; font-size:13px">Деревянный</div>
-            <div style="font-size:11px; color:#94a3b8">75% Обычн • 20% Редк</div>
+            <div style="font-weight:800; font-size:13px" data-i18n="chestWoodenName">Деревянный</div>
+            <div style="font-size:11px; color:#94a3b8" data-i18n="chestWoodenOdds">75% Обычн • 20% Редк</div>
             <button data-chest="wooden" class="btn btn-secondary btn-buy-chest" style="width:100%; padding:8px">🪙 100</button>
           </div>
           <div class="chest-card">
             <div style="font-size:28px">🥈</div>
-            <div style="font-weight:800; font-size:13px; color:#38bdf8">Серебряный</div>
-            <div style="font-size:11px; color:#94a3b8">42% Редк • 15% Эпик</div>
+            <div style="font-weight:800; font-size:13px; color:#38bdf8" data-i18n="chestSilverName">Серебряный</div>
+            <div style="font-size:11px; color:#94a3b8" data-i18n="chestSilverOdds">42% Редк • 15% Эпик</div>
             <button data-chest="silver" class="btn btn-blue btn-buy-chest" style="width:100%; padding:8px">🪙 350</button>
           </div>
           <div class="chest-card">
             <div style="font-size:28px">🥇</div>
-            <div style="font-weight:800; font-size:13px; color:#c084fc">Золотой</div>
-            <div style="font-size:11px; color:#94a3b8">35% Эпик • 10% Легенд</div>
+            <div style="font-weight:800; font-size:13px; color:#c084fc" data-i18n="chestGoldName">Золотой</div>
+            <div style="font-size:11px; color:#94a3b8" data-i18n="chestGoldOdds">35% Эпик • 10% Легенд</div>
             <button data-chest="gold" class="btn btn-primary btn-buy-chest" style="width:100%; padding:8px">🪙 800</button>
           </div>
           <div class="chest-card">
             <div style="font-size:28px">👑</div>
-            <div style="font-weight:800; font-size:13px; color:#facc15">Легендарный</div>
-            <div style="font-size:11px; color:#94a3b8">45% Эпик • 40% Легенд</div>
+            <div style="font-weight:800; font-size:13px; color:#facc15" data-i18n="chestLegendaryName">Легендарный</div>
+            <div style="font-size:11px; color:#94a3b8" data-i18n="chestLegendaryOdds">45% Эпик • 40% Легенд</div>
             <button data-chest="legendary" class="btn btn-primary btn-buy-chest" style="width:100%; padding:8px; background:linear-gradient(135deg,#eab308,#ca8a04)">🪙 1800</button>
           </div>
         </div>
-        <div class="divider">🎨 Визуальные скины кубиков</div>
+        <div class="divider" data-i18n="skinsDivider">🎨 Визуальные скины кубиков</div>
         <div id="skins-grid" class="chest-grid"></div>
       </div>
     </div>
@@ -634,44 +620,44 @@
     <div id="screen-bots" class="overlay hidden">
       <div class="card">
         <div style="display:flex; align-items:center; justify-content:space-between">
-          <h2 class="logo-title" style="font-size:20px">🤖 БОТЫ И БОСС ДНЯ</h2>
+          <h2 class="logo-title" style="font-size:20px" data-i18n="botsTitle">🤖 БОТЫ И БОСС ДНЯ</h2>
           <button id="btn-close-bots" class="icon-btn">✕</button>
         </div>
         <div id="bots-error" class="error-toast hidden"></div>
         <div class="chest-grid">
           <div class="chest-card">
             <div style="font-size:24px">🟢</div>
-            <div style="font-weight:800; font-size:13px">Лёгкий (Easy)</div>
-            <div style="font-size:11px; color:#94a3b8">Обучение • 100 HP</div>
-            <div style="font-size:11px; color:#4ade80; font-weight:700">Награда: +20 🪙</div>
-            <button data-diff="easy" class="btn btn-secondary btn-start-bot" style="width:100%; padding:8px">В бой</button>
+            <div style="font-weight:800; font-size:13px" data-i18n="botEasyName">Лёгкий</div>
+            <div style="font-size:11px; color:#94a3b8" data-i18n="botEasyDesc">Обучение • 100 HP</div>
+            <div style="font-size:11px; color:#4ade80; font-weight:700" data-i18n="botEasyReward">Награда: +25 🪙</div>
+            <button data-diff="easy" class="btn btn-secondary btn-start-bot" style="width:100%; padding:8px" data-i18n="botFightBtn">В бой</button>
           </div>
           <div class="chest-card">
             <div style="font-size:24px">🔵</div>
-            <div style="font-weight:800; font-size:13px; color:#38bdf8">Средний (Medium)</div>
-            <div style="font-size:11px; color:#94a3b8">4 способн. Ур.2 • 100 HP</div>
-            <div style="font-size:11px; color:#4ade80; font-weight:700">Награда: +35 🪙</div>
-            <button data-diff="medium" class="btn btn-blue btn-start-bot" style="width:100%; padding:8px">В бой</button>
+            <div style="font-weight:800; font-size:13px; color:#38bdf8" data-i18n="botMediumName">Средний</div>
+            <div style="font-size:11px; color:#94a3b8" data-i18n="botMediumDesc">4 способн. Ур.2 • 100 HP</div>
+            <div style="font-size:11px; color:#4ade80; font-weight:700" data-i18n="botMediumReward">Награда: +25 🪙</div>
+            <button data-diff="medium" class="btn btn-blue btn-start-bot" style="width:100%; padding:8px" data-i18n="botFightBtn">В бой</button>
           </div>
           <div class="chest-card">
             <div style="font-size:24px">🟣</div>
-            <div style="font-weight:800; font-size:13px; color:#c084fc">Сложный (Hard)</div>
-            <div style="font-size:11px; color:#94a3b8">Rare/Epic Ур.3 • 100 HP</div>
-            <div style="font-size:11px; color:#4ade80; font-weight:700">Награда: +55 🪙</div>
-            <button data-diff="hard" class="btn btn-primary btn-start-bot" style="width:100%; padding:8px">В бой</button>
+            <div style="font-weight:800; font-size:13px; color:#c084fc" data-i18n="botHardName">Сложный</div>
+            <div style="font-size:11px; color:#94a3b8" data-i18n="botHardDesc">Rare/Epic Ур.3 • 100 HP</div>
+            <div style="font-size:11px; color:#4ade80; font-weight:700" data-i18n="botHardReward">Награда: +25 🪙</div>
+            <button data-diff="hard" class="btn btn-primary btn-start-bot" style="width:100%; padding:8px" data-i18n="botFightBtn">В бой</button>
           </div>
           <div class="chest-card" style="border-color:#facc15">
             <div style="font-size:24px">👑</div>
-            <div style="font-weight:800; font-size:13px; color:#facc15">БОСС ДНЯ</div>
-            <div style="font-size:11px; color:#fde047">Легендарки Ур.4 • 120 HP</div>
-            <div style="font-size:11px; color:#4ade80; font-weight:700">+100 🪙 + 🪵 Сундук</div>
-            <div id="boss-attempts-label" style="font-size:11px; color:#cbd5e1">Попыток: 3/3</div>
-            <button data-diff="boss" class="btn btn-primary btn-start-bot" style="width:100%; padding:8px; background:linear-gradient(135deg,#eab308,#ca8a04)">Бой с Боссом</button>
+            <div style="font-weight:800; font-size:13px; color:#facc15" data-i18n="botBossName">БОСС ДНЯ</div>
+            <div style="font-size:11px; color:#fde047" data-i18n="botBossDesc">Легендарки Ур.4 • 120 HP</div>
+            <div style="font-size:11px; color:#4ade80; font-weight:700" data-i18n="botBossReward">+100 🪙 + 🪵 Сундук</div>
+            <div id="boss-attempts-label" style="font-size:11px; color:#cbd5e1">3/3</div>
+            <button data-diff="boss" class="btn btn-primary btn-start-bot" style="width:100%; padding:8px; background:linear-gradient(135deg,#eab308,#ca8a04)" data-i18n="botBossFightBtn">Бой с Боссом</button>
           </div>
         </div>
         <div id="ad-box" class="reward-banner">
-          <div id="ad-status-text" style="font-size:12px; color:#cbd5e1; margin-bottom:6px">Нужна дополнительная попытка на Босса Дня?</div>
-          <button id="btn-watch-ad" class="btn btn-blue" style="width:100%; padding:9px; font-size:13px">🎬 Смотреть рекламу (+1 попытка)</button>
+          <div id="ad-status-text" style="font-size:12px; color:#cbd5e1; margin-bottom:6px" data-i18n="botAdPrompt">Нужна дополнительная попытка на Босса Дня?</div>
+          <button id="btn-watch-ad" class="btn btn-blue" style="width:100%; padding:9px; font-size:13px" data-i18n="botAdBtn">🎬 Смотреть рекламу (+1 попытка)</button>
         </div>
       </div>
     </div>
@@ -680,10 +666,10 @@
     <div id="screen-quests" class="overlay hidden">
       <div class="card">
         <div style="display:flex; align-items:center; justify-content:space-between">
-          <h2 class="logo-title" style="font-size:20px">📋 ЗАДАНИЯ ДНЯ (UTC)</h2>
+          <h2 class="logo-title" style="font-size:20px" data-i18n="questsTitle">📋 ЗАДАНИЯ ДНЯ (UTC)</h2>
           <button id="btn-close-quests" class="icon-btn">✕</button>
         </div>
-        <div id="quests-date-label" style="font-size:11.5px; color:#94a3b8">Обновление каждый день в 00:00 UTC</div>
+        <div id="quests-date-label" style="font-size:11.5px; color:#94a3b8" data-i18n="questsResetHint">Обновление каждый день в 00:00 UTC</div>
         <div id="quests-list" class="ability-list"></div>
       </div>
     </div>
@@ -692,39 +678,39 @@
     <div id="screen-matchmaking" class="overlay hidden">
       <div class="card">
         <div style="display:flex; align-items:center; justify-content:space-between">
-          <h2 class="logo-title" style="font-size:20px">🏆 АРЕНА И ДУЭЛИ</h2>
+          <h2 class="logo-title" style="font-size:20px" data-i18n="arenaTitle">🏆 АРЕНА И ДУЭЛИ</h2>
           <button id="btn-close-matchmaking" class="icon-btn">✕</button>
         </div>
         <div id="mm-league-banner" class="reward-banner"></div>
         <div class="field-group">
-          <div class="field-label">Ставка вызова (Coin Duel — победитель забирает 2× банк):</div>
+          <div class="field-label" data-i18n="arenaBetLabel">Ставка вызова (Coin Duel — победитель забирает 2× банк):</div>
           <div id="mm-bet-buttons" class="loadout-slots" style="grid-template-columns:repeat(5,1fr)">
-            <div data-mm-bet="0" class="slot-chip active-slot">Обычный<br><span style="color:#94a3b8">0 🪙</span></div>
-            <div data-mm-bet="50" class="slot-chip">Ставка<br><span style="color:#fde047">50 🪙</span></div>
-            <div data-mm-bet="100" class="slot-chip">Ставка<br><span style="color:#fde047">100 🪙</span></div>
-            <div data-mm-bet="250" class="slot-chip">Ставка<br><span style="color:#fde047">250 🪙</span></div>
-            <div data-mm-bet="500" class="slot-chip">Ставка<br><span style="color:#fde047">500 🪙</span></div>
+            <div data-mm-bet="0" class="slot-chip active-slot"><span data-i18n="arenaBetFree">Обычный</span><br><span style="color:#94a3b8">0 🪙</span></div>
+            <div data-mm-bet="50" class="slot-chip"><span data-i18n="arenaBetPaid">Ставка</span><br><span style="color:#fde047">50 🪙</span></div>
+            <div data-mm-bet="100" class="slot-chip"><span data-i18n="arenaBetPaid">Ставка</span><br><span style="color:#fde047">100 🪙</span></div>
+            <div data-mm-bet="250" class="slot-chip"><span data-i18n="arenaBetPaid">Ставка</span><br><span style="color:#fde047">250 🪙</span></div>
+            <div data-mm-bet="500" class="slot-chip"><span data-i18n="arenaBetPaid">Ставка</span><br><span style="color:#fde047">500 🪙</span></div>
           </div>
         </div>
 
         <div id="mm-status-box" style="text-align:center; font-size:13px; color:#38bdf8; min-height:18px"></div>
 
         <div class="row">
-          <button id="btn-post-challenge" class="btn btn-primary" style="flex:1; padding:11px; font-size:13.5px">
+          <button id="btn-post-challenge" class="btn btn-primary" style="flex:1; padding:11px; font-size:13.5px" data-i18n="arenaPostBtn">
             📢 Вывесить вызов
           </button>
-          <button id="btn-cancel-challenge" class="btn btn-danger hidden" style="flex:1; padding:11px; font-size:13.5px">
+          <button id="btn-cancel-challenge" class="btn btn-danger hidden" style="flex:1; padding:11px; font-size:13.5px" data-i18n="arenaCancelBtn">
             Снять мой вызов
           </button>
-          <button id="btn-start-ranked-bot" class="btn btn-secondary" style="padding:11px; font-size:13px" title="Рейтинговый бой с ботом твоей лиги">
+          <button id="btn-start-ranked-bot" class="btn btn-secondary" style="padding:11px; font-size:13px" data-i18n="arenaBotBtn">
             🤖 С ботом
           </button>
         </div>
 
-        <div class="field-label">📢 Открытые вызовы (нажми «Принять», чтобы начать бой):</div>
+        <div class="field-label" data-i18n="arenaOpenChallengesLabel">📢 Открытые вызовы (нажми «Принять»):</div>
         <div id="arena-challenges-list" class="ability-list" style="max-height:125px"></div>
 
-        <div class="field-label">🟢 Игроки онлайн (можно кинуть прямой вызов на дуэль):</div>
+        <div class="field-label" data-i18n="arenaOnlineLabel">🟢 Игроки онлайн (прямой вызов):</div>
         <div id="arena-online-list" class="ability-list" style="max-height:125px"></div>
       </div>
     </div>
@@ -732,11 +718,11 @@
     <!-- Всплывающее приглашение на прямую дуэль -->
     <div id="screen-incoming-duel" class="overlay hidden" style="z-index:40">
       <div class="card" style="text-align:center; border-color:#facc15">
-        <h2 class="logo-title" style="font-size:24px">⚔️ ВЫЗОВ НА ДУЭЛЬ!</h2>
+        <h2 class="logo-title" style="font-size:24px" data-i18n="duelTitle">⚔️ ВЫЗОВ НА ДУЭЛЬ!</h2>
         <div id="incoming-duel-text" style="font-size:15px; color:#e2e8f0"></div>
         <div class="row">
-          <button id="btn-accept-duel" class="btn btn-primary" style="flex:1">⚔️ Принять бой!</button>
-          <button id="btn-decline-duel" class="btn btn-danger" style="flex:1">Отклонить</button>
+          <button id="btn-accept-duel" class="btn btn-primary" style="flex:1" data-i18n="duelAcceptBtn">⚔️ Принять бой!</button>
+          <button id="btn-decline-duel" class="btn btn-danger" style="flex:1" data-i18n="duelDeclineBtn">Отклонить</button>
         </div>
       </div>
     </div>
@@ -745,17 +731,17 @@
     <div id="screen-stats" class="overlay hidden">
       <div class="card">
         <div style="display:flex; align-items:center; justify-content:space-between">
-          <h2 class="logo-title" style="font-size:20px">📊 ЛИГИ И СТАТИСТИКА</h2>
+          <h2 class="logo-title" style="font-size:20px" data-i18n="statsTitle">📊 ЛИГИ И СТАТИСТИКА</h2>
           <button id="btn-close-stats" class="icon-btn">✕</button>
         </div>
         <div id="stats-summary-box" class="rules-box"></div>
-        <div class="field-label">Рейтинговые лиги:</div>
+        <div class="field-label" data-i18n="statsLeaguesLabel">Рейтинговые лиги:</div>
         <div id="stats-leagues-list" class="loadout-slots" style="grid-template-columns:repeat(5,1fr)"></div>
-        <div class="field-label">🏆 Таблица лидеров сервера (Топ игроков):</div>
+        <div class="field-label" data-i18n="statsLeaderboardLabel">🏆 Таблица лидеров сервера:</div>
         <div id="stats-leaderboard-list" class="ability-list" style="max-height:130px"></div>
-        <div class="field-label">Топ используемых способностей:</div>
+        <div class="field-label" data-i18n="statsTopAbilitiesLabel">Топ используемых способностей:</div>
         <div id="stats-abilities-box" style="font-size:12px; color:#cbd5e1"></div>
-        <div class="field-label">История последних матчей:</div>
+        <div class="field-label" data-i18n="statsHistoryLabel">История последних матчей:</div>
         <div id="stats-history-list" class="ability-list" style="max-height:140px"></div>
       </div>
     </div>
@@ -764,7 +750,7 @@
     <div id="screen-run" class="overlay hidden" style="z-index:35">
       <div class="card" style="max-width:420px; border-color:#8b5cf6">
         <div style="display:flex; align-items:center; justify-content:space-between">
-          <h2 id="run-header-title" class="logo-title" style="font-size:20px">🌌 НЕОНОВЫЙ ЗАБЕГ</h2>
+          <h2 id="run-header-title" class="logo-title" style="font-size:20px" data-i18n="runTitle">🌌 НЕОНОВЫЙ ЗАБЕГ</h2>
           <button id="btn-close-run" class="icon-btn">✕</button>
         </div>
         <div id="run-status-bar" class="profile-bar" style="padding:8px 10px; font-size:12px; font-weight:800"></div>
