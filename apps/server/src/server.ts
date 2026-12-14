@@ -651,6 +651,31 @@ export function createDualTetrisServer(
         return;
       }
 
+      if (msg.type === 'revive_run_ad') {
+        const pid = socketToPlayerId.get(ws);
+        if (!pid) return;
+        const res = store.reviveRunWithAd(pid);
+        if (!res.ok) {
+          send(ws, { type: 'error', code: res.errorCode });
+          return;
+        }
+        send(ws, { type: 'run_state', run: res.run });
+        return;
+      }
+
+      if (msg.type === 'double_run_reward_ad') {
+        const pid = socketToPlayerId.get(ws);
+        if (!pid) return;
+        const res = store.doubleRunRewardWithAd(pid);
+        if (!res.ok) {
+          send(ws, { type: 'error', code: res.errorCode });
+          return;
+        }
+        send(ws, { type: 'run_state', run: res.run });
+        send(ws, { type: 'profile', profile: res.profile });
+        return;
+      }
+
       if (msg.type === 'choose_run_node') {
         const pid = socketToPlayerId.get(ws);
         if (!pid) return;

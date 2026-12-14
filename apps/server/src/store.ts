@@ -438,6 +438,60 @@ export class ProfileStore {
     this.save();
   }
 
+  /** Воскрешение в забеге за просмотр Rewarded-рекламы (1 раз за забег, +50% Max HP) */
+  public reviveRunWithAd(
+    playerId: string
+  ): { ok: true; run: RoguelikeRunState } | { ok: false; errorCode: string } {
+    const run = this.data.activeRuns[playerId];
+    if (!run || run.phase !== 'defeat') {
+      return { ok: false, errorCode: 'INVALID_RUN_PHASE' };
+    }
+    if (run.reviveUsed) {
+      return { ok: false, errorCode: 'REVIVE_ALREADY_USED' };
+    }
+    run.reviveUsed = true;
+    run.metaCoinsPaidBeforeRevive =
+      (run.metaCoinsPaidBeforeRevive ?? 0) + (run.lastSummary?.metaCoinsEarned ?? 0);
+    run.hp = Math.max(1, Math.round(run.maxHp * 0.5));
+    run.phase = 'map';
+    run.activeNode = null;
+    run.lastSummary = undefined;
+    this.save();
+    return { ok: true, run: structuredClone(run) };
+  }
+
+  /** Удвоение монет за итоги забега через просмотр Rewarded-рекламы (1 раз за забег) */
+  public doubleRunRewardWithAd(
+    playerId: string
+  ):
+    | { ok: true; run: RoguelikeRunState; profile: PlayerProfileData; bonusCoins: number }
+    | { ok: false; errorCode: string } {
+    const run = this.data.activeRuns[playerId];
+    if (!run || (run.phase !== 'victory' && run.phase !== 'defeat') || !run.lastSummary) {
+      return { ok: false, errorCode: 'INVALID_RUN_PHASE' };
+    }
+    if (run.rewardDoubled) {
+      return { ok: false, errorCode: 'REWARD_ALREADY_DOUBLED' };
+    }
+    const bonusCoins = Math.max(0, run.lastSummary.metaCoinsEarned);
+    if (bonusCoins <= 0) {
+      return { ok: false, errorCode: 'NOTHING_TO_DOUBLE' };
+    }
+    const profile = this.data.profiles[playerId] ?? this.getOrCreateProfile(playerId);
+    this.ensureProfileFields(profile);
+    profile.coins += bonusCoins;
+    this.recordTransaction(playerId, bonusCoins, 'roguelike_ad_x2', run.runId);
+    run.rewardDoubled = true;
+    run.lastSummary.metaCoinsEarned += bonusCoins;
+    this.save();
+    return {
+      ok: true,
+      run: structuredClone(run),
+      profile: this.cloneProfile(profile),
+      bonusCoins,
+    };
+  }
+
   public chooseRunNode(
     playerId: string,
     nodeId: string
@@ -514,14 +568,20 @@ export class ProfileStore {
       run.hp = 0;
       run.phase = 'defeat';
       const cleared = Math.max(0, run.floor - 1);
-      const metaCoins = 15 + cleared * 12;
-      const metaXp = 15 + cleared * 10;
-      profile.coins += metaCoins;
-      this.addXp(profile, metaXp);
-      this.recordTransaction(playerId, metaCoins, 'roguelike_defeat_reward', run.runId);
+      const totalMetaCoins = 15 + cleared * 12;
+      const alreadyPaid = run.metaCoinsPaidBeforeRevive ?? 0;
+      const metaCoins = Math.max(0, totalMetaCoins - alreadyPaid);
+      const metaXp = alreadyPaid > 0 ? Math.max(0, cleared * 5) : 15 + cleared * 10;
+      if (metaCoins > 0) {
+        profile.coins += metaCoins;
+        this.recordTransaction(playerId, metaCoins, 'roguelike_defeat_reward', run.runId);
+      }
+      if (metaXp > 0) {
+        this.addXp(profile, metaXp);
+      }
       run.lastSummary = {
         floorsCleared: cleared,
-        metaCoinsEarned: metaCoins,
+        metaCoinsEarned: totalMetaCoins,
         metaXpEarned: metaXp,
       };
       this.save();
@@ -540,9 +600,14 @@ export class ProfileStore {
     // Победа над финальным боссом (этаж 10)!
     if (run.floor >= run.maxFloors) {
       run.phase = 'victory';
-      const metaCoins = 160 + run.ascension * 35;
+      const totalMetaCoins = 160 + run.ascension * 35;
+      const alreadyPaid = run.metaCoinsPaidBeforeRevive ?? 0;
+      const metaCoins = Math.max(0, totalMetaCoins - alreadyPaid);
       const metaXp = 150 + run.ascension * 25;
-      profile.coins += metaCoins;
+      if (metaCoins > 0) {
+        profile.coins += metaCoins;
+        this.recordTransaction(playerId, metaCoins, 'roguelike_victory', run.runId);
+      }
       this.addXp(profile, metaXp);
       let ascUnlocked: number | undefined;
       const nextAsc = Math.min(10, run.ascension + 1);
@@ -550,10 +615,9 @@ export class ProfileStore {
         profile.maxAscension = nextAsc;
         ascUnlocked = nextAsc;
       }
-      this.recordTransaction(playerId, metaCoins, 'roguelike_victory', run.runId);
       run.lastSummary = {
         floorsCleared: run.maxFloors,
-        metaCoinsEarned: metaCoins,
+        metaCoinsEarned: totalMetaCoins,
         metaXpEarned: metaXp,
         ascensionUnlocked: ascUnlocked,
       };

@@ -37,6 +37,7 @@ class SoundAndHaptics {
   private musicSource: AudioBufferSourceNode | null = null;
   private synthTimer: ReturnType<typeof setInterval> | null = null;
   private synthStep = 0;
+  private adMuted = false;
 
   constructor() {
     const saved = localStorage.getItem('dual_tetris_sound');
@@ -54,8 +55,27 @@ class SoundAndHaptics {
     return this.enabled;
   }
 
+  /** Временное глушение всех звуков и музыки на время показа рекламы (требование порталов). */
+  setAdMuted(muted: boolean): void {
+    if (this.adMuted === muted) return;
+    this.adMuted = muted;
+    if (muted) {
+      this.haltMusic();
+      if (this.ctx && this.ctx.state === 'running') {
+        this.ctx.suspend().catch(() => {});
+      }
+    } else if (this.enabled) {
+      if (this.ctx && this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+      if (this.musicWanted) {
+        this.beginMusic();
+      }
+    }
+  }
+
   private getCtx(): AudioContext | null {
-    if (!this.enabled) return null;
+    if (!this.enabled || this.adMuted) return null;
     if (!this.ctx) {
       const AudioCtx =
         window.AudioContext ||

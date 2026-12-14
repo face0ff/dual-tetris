@@ -389,6 +389,12 @@ export interface RoguelikeRunState {
   rewardOptions: RunRewardOption[];
   shopItems: RunShopItem[];
   activeEvent: RunEventData | null;
+  /** Использовано ли воскрешение за рекламу в этом забеге (макс. 1 раз) */
+  reviveUsed?: boolean;
+  /** Удвоены ли монеты за итоги этого забега через рекламу (макс. 1 раз) */
+  rewardDoubled?: boolean;
+  /** Сколько мета-монет уже выплачено при первом поражении до воскрешения */
+  metaCoinsPaidBeforeRevive?: number;
   lastSummary?: {
     floorsCleared: number;
     metaCoinsEarned: number;

@@ -327,7 +327,7 @@ function applyTranslations(): void {
   btnLeaveLobby.textContent = S.ui.btnLeaveLobby;
   renderProfileUI();
   if (!screenRun.classList.contains('hidden')) {
-    renderRunScreen();
+    renderRunUI();
   }
   if (roomState === 'lobby' || roomState === 'countdown') {
     renderLobbyUI();
@@ -628,9 +628,46 @@ function renderRunUI(): void {
       <div style="font-size:15px;font-weight:800;color:#fde047;margin-top:6px">
         +${sum?.metaCoinsEarned ?? 0} 🪙 • +${sum?.metaXpEarned ?? 0} XP
       </div>
+      ${run.rewardDoubled ? `<div style="font-size:12px;color:#4ade80;font-weight:700;margin-top:4px">${isEn ? '✅ Coins doubled!' : '✅ Монеты удвоены!'}</div>` : ''}
       ${sum?.ascensionUnlocked ? `<div style="font-size:13px;color:#c084fc;margin-top:4px">🔥 ${isEn ? 'Unlocked Ascension' : 'Открыт уровень Угрозы'}: ${sum.ascensionUnlocked}!</div>` : ''}
     `;
     runBodyEl.append(banner);
+
+    // Rewarded Ad #1: Воскрешение при поражении (1 раз за забег, +50% Max HP)
+    if (!isWin && !run.reviveUsed) {
+      const reviveBtn = document.createElement('button');
+      reviveBtn.className = 'btn btn-primary';
+      reviveBtn.style.background = 'linear-gradient(135deg,#22c55e,#10b981)';
+      const reviveLabel = isEn
+        ? '📺 Watch Ad → Revive (+50% HP)'
+        : '📺 Воскреснуть за рекламу (+50% HP)';
+      reviveBtn.textContent = reviveLabel;
+      reviveBtn.addEventListener('click', () => {
+        runRewardedButton(reviveBtn, reviveLabel, () => {
+          sendMsg({ type: 'revive_run_ad' });
+          sfx.heal();
+        });
+      });
+      runBodyEl.append(reviveBtn);
+    }
+
+    // Rewarded Ad #2: x2 монет за итоги забега (1 раз за забег)
+    if (sum && sum.metaCoinsEarned > 0 && !run.rewardDoubled) {
+      const dblBtn = document.createElement('button');
+      dblBtn.className = 'btn btn-blue';
+      dblBtn.style.background = 'linear-gradient(135deg,#eab308,#ca8a04)';
+      const dblLabel = isEn
+        ? `📺 Watch Ad → 2× Coins (+${sum.metaCoinsEarned} 🪙)`
+        : `📺 x2 монет за рекламу (+${sum.metaCoinsEarned} 🪙)`;
+      dblBtn.textContent = dblLabel;
+      dblBtn.addEventListener('click', () => {
+        runRewardedButton(dblBtn, dblLabel, () => {
+          sendMsg({ type: 'double_run_reward_ad' });
+          sfx.coin();
+        });
+      });
+      runBodyEl.append(dblBtn);
+    }
 
     const restartBtn = document.createElement('button');
     restartBtn.className = 'btn btn-primary';
@@ -1241,24 +1278,35 @@ function grantRewardedAdAttempt(): void {
   sfx.coin();
 }
 
-btnWatchAd.addEventListener('click', () => {
+function runRewardedButton(
+  btn: HTMLButtonElement,
+  defaultLabel: string,
+  onGrant: () => void
+): void {
   if (adTimerId) return;
-  platform.showRewardedAd(grantRewardedAdAttempt, () => {
+  platform.showRewardedAd(onGrant, () => {
     let secLeft = 5;
-    btnWatchAd.disabled = true;
-    btnWatchAd.textContent = S.adWatching(secLeft);
+    btn.disabled = true;
+    sfx.setAdMuted(true);
+    btn.textContent = S.adWatching(secLeft);
     adTimerId = setInterval(() => {
       secLeft -= 1;
       if (secLeft > 0) {
-        btnWatchAd.textContent = S.adWatching(secLeft);
+        btn.textContent = S.adWatching(secLeft);
       } else {
         if (adTimerId) clearInterval(adTimerId);
         adTimerId = null;
-        btnWatchAd.textContent = S.adWatchBtn;
-        grantRewardedAdAttempt();
+        sfx.setAdMuted(false);
+        btn.disabled = false;
+        btn.textContent = defaultLabel;
+        onGrant();
       }
     }, 1000);
   });
+}
+
+btnWatchAd.addEventListener('click', () => {
+  runRewardedButton(btnWatchAd, S.adWatchBtn, grantRewardedAdAttempt);
 });
 
 let chestReqSeq = 1;
@@ -1876,6 +1924,11 @@ function connectWebSocket(onOpen?: () => void): void {
       platform.gameplayStop();
       if (msg.winner === youIndex) sfx.win();
       else if (msg.winner !== null) sfx.lose();
+
+      // Показываем Interstitial-рекламу на порталах (с встроенным кулдауном 90 сек и авто-мьютом)
+      setTimeout(() => {
+        platform.showInterstitialAd();
+      }, 350);
 
       // В Roguelike-забеге возвращаемся сразу на экран наград/итога забега
       if (inRoguelikeBattle) {

@@ -169,6 +169,12 @@ export const ClientMessageSchema = z.discriminatedUnion('type', [
     type: z.literal('abandon_run'),
   }),
   z.object({
+    type: z.literal('revive_run_ad'),
+  }),
+  z.object({
+    type: z.literal('double_run_reward_ad'),
+  }),
+  z.object({
     type: z.literal('activate_ability'),
     slotIndex: z.number().int().min(0).max(3),
     requestId: z.string().min(1).max(64),
