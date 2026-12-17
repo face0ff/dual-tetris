@@ -453,9 +453,20 @@ export function createDualTetrisServer(
     }
 
     if (staticDir && fs.existsSync(staticDir)) {
-      let filePath = path.join(staticDir, url.pathname === '/' ? 'index.html' : url.pathname);
+      // Редирект коротких ссылок /r/ABCDE -> /?r=ABCDE, чтобы относительные пути ./assets/* всегда грузились от корня
+      const roomRouteMatch = url.pathname.match(/^\/r\/([A-Za-z0-9]{4,8})\/?$/);
+      if (roomRouteMatch) {
+        res.writeHead(302, { Location: `/?r=${roomRouteMatch[1].toUpperCase()}` });
+        res.end();
+        return;
+      }
+
+      const normalizedPathname = url.pathname.startsWith('/r/assets/')
+        ? url.pathname.slice(2)
+        : url.pathname;
+      let filePath = path.join(staticDir, normalizedPathname === '/' ? 'index.html' : normalizedPathname);
       if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
-        // SPA-фолбэк для ссылок /r/ABCDE
+        // SPA-фолбэк
         filePath = path.join(staticDir, 'index.html');
       }
       if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {

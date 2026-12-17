@@ -737,7 +737,7 @@ function getShareableRoomUrl(code: string): string {
   if ((loc.hostname === 'localhost' || loc.hostname === '127.0.0.1') && lanIp) {
     host = `${lanIp}:${loc.port || '80'}`;
   }
-  const fallback = `${loc.protocol}//${host}/r/${code}`;
+  const fallback = `${loc.protocol}//${host}/?r=${code}`;
   return platform.getInviteLink(code, fallback);
 }
 
@@ -1698,8 +1698,9 @@ function connectWebSocket(onOpen?: () => void): void {
       onOpen();
       return;
     }
-    const pathMatch = window.location.pathname.match(/^\/r\/([A-Za-z0-9]{5})$/);
-    const urlCode = pathMatch ? pathMatch[1].toUpperCase() : null;
+    const queryCode = new URLSearchParams(window.location.search).get('r');
+    const pathMatch = window.location.pathname.match(/^\/r\/([A-Za-z0-9]{4,8})\/?$/);
+    const urlCode = (queryCode || (pathMatch ? pathMatch[1] : null))?.trim().toUpperCase() || null;
     const savedRoom = sessionStorage.getItem('dual_tetris_active_room');
     const targetCode = urlCode || savedRoom;
 
@@ -1817,7 +1818,10 @@ function connectWebSocket(onOpen?: () => void): void {
       }
       if (msg.code === 'ROOM_NOT_FOUND') {
         clearActiveRoom();
-        if (window.location.pathname.startsWith('/r/')) {
+        if (
+          platform.kind === 'standalone' &&
+          (window.location.pathname.startsWith('/r/') || window.location.search.includes('r='))
+        ) {
           window.history.replaceState({}, '', '/');
         }
         roomState = 'home';
@@ -1840,8 +1844,12 @@ function connectWebSocket(onOpen?: () => void): void {
       pauseRemainingSec = msg.pauseRemainingSec ?? 0;
       setSessionToken(msg.code, msg.sessionToken);
 
-      if (window.location.pathname !== `/r/${msg.code}` && !msg.players[1]?.isBot) {
-        window.history.replaceState({}, '', `/r/${msg.code}`);
+      if (
+        platform.kind === 'standalone' &&
+        window.location.search !== `?r=${msg.code}` &&
+        !msg.players[1]?.isBot
+      ) {
+        window.history.replaceState({}, '', `/?r=${msg.code}`);
       }
 
       roomState = msg.state;
@@ -2071,7 +2079,10 @@ function leaveToHome(): void {
   platform.gameplayStop();
   sendMsg({ type: 'leave' });
   clearActiveRoom();
-  if (window.location.pathname.startsWith('/r/')) {
+  if (
+    platform.kind === 'standalone' &&
+    (window.location.pathname.startsWith('/r/') || window.location.search.includes('r='))
+  ) {
     window.history.replaceState({}, '', '/');
   }
   roomState = 'home';
