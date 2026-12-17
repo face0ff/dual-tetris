@@ -34,6 +34,13 @@ interface CrazyGamesSdk {
   game?: {
     gameplayStart?: () => void;
     gameplayStop?: () => void;
+    isInstantMultiplayer?: boolean;
+    settings?: { muteAudio?: boolean };
+    addSettingsChangeListener?: (cb: (settings: { muteAudio?: boolean }) => void) => void;
+    inviteLink?: (params: Record<string, string>) => string;
+    showInviteButton?: (params: Record<string, string>) => void;
+    hideInviteButton?: () => void;
+    getInviteParam?: (key: string) => string | null;
   };
   ad?: {
     requestAd?: (
@@ -89,6 +96,15 @@ class PlatformAdapter {
         if (!localStorage.getItem('nwd_lang')) {
           setLang('en');
         }
+        // Поддержка системного мьюта звука CrazyGames (SDK.game.settings.muteAudio)
+        if (this.crazySdk.game?.settings?.muteAudio) {
+          sfx.setAdMuted(true);
+        }
+        this.crazySdk.game?.addSettingsChangeListener?.((settings) => {
+          if (typeof settings?.muteAudio === 'boolean') {
+            sfx.setAdMuted(settings.muteAudio);
+          }
+        });
         return;
       } catch {
         // Фолбэк на standalone
@@ -122,6 +138,53 @@ class PlatformAdapter {
     try {
       this.yandexSdk?.features?.GameplayAPI?.stop?.();
       this.crazySdk?.game?.gameplayStop?.();
+    } catch {
+      // ignore
+    }
+  }
+
+  /** CrazyGames Instant Multiplayer: true, если игрок зашёл через «Play with friends» */
+  isInstantMultiplayer(): boolean {
+    try {
+      return Boolean(this.crazySdk?.game?.isInstantMultiplayer);
+    } catch {
+      return false;
+    }
+  }
+
+  /** Возвращает код комнаты из CrazyGames invite-ссылки (если есть) */
+  getInviteRoomCode(): string | null {
+    try {
+      const code = this.crazySdk?.game?.getInviteParam?.('roomId');
+      return code && code.trim().length >= 4 ? code.trim().toUpperCase() : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Генерирует официальную CrazyGames invite-ссылку или обычный URL */
+  getInviteLink(roomCode: string, fallbackUrl: string): string {
+    try {
+      if (this.kind === 'crazygames' && this.crazySdk?.game?.inviteLink) {
+        return this.crazySdk.game.inviteLink({ roomId: roomCode });
+      }
+    } catch {
+      // fallback
+    }
+    return fallbackUrl;
+  }
+
+  showInviteButton(roomCode: string): void {
+    try {
+      this.crazySdk?.game?.showInviteButton?.({ roomId: roomCode });
+    } catch {
+      // ignore
+    }
+  }
+
+  hideInviteButton(): void {
+    try {
+      this.crazySdk?.game?.hideInviteButton?.();
     } catch {
       // ignore
     }

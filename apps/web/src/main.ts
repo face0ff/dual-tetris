@@ -737,7 +737,8 @@ function getShareableRoomUrl(code: string): string {
   if ((loc.hostname === 'localhost' || loc.hostname === '127.0.0.1') && lanIp) {
     host = `${lanIp}:${loc.port || '80'}`;
   }
-  return `${loc.protocol}//${host}/r/${code}`;
+  const fallback = `${loc.protocol}//${host}/r/${code}`;
+  return platform.getInviteLink(code, fallback);
 }
 
 function showError(text: string): void {
@@ -1329,6 +1330,11 @@ function updateScreens(): void {
   screenLobby.classList.toggle('hidden', roomState !== 'lobby' && roomState !== 'countdown');
   screenResult.classList.toggle('hidden', roomState !== 'finished');
   btnLeaveMatch.style.display = roomState === 'playing' ? 'inline-block' : 'none';
+  if (roomState === 'lobby' && roomCode) {
+    platform.showInviteButton(roomCode);
+  } else {
+    platform.hideInviteButton();
+  }
   updateCanvasLayout();
 }
 
@@ -2702,6 +2708,25 @@ if (!localStorage.getItem('nwd_tutorial_seen')) {
 }
 platform.init().then(() => {
   applyTranslations();
+  // CrazyGames Invite Link / Instant Multiplayer авто-вход
+  const cgInviteCode = platform.getInviteRoomCode();
+  if (cgInviteCode) {
+    const name = savePlayerName();
+    connectWebSocket(() => {
+      sendMsg({
+        type: 'join_room',
+        code: cgInviteCode,
+        name,
+        sessionToken: getSessionToken(cgInviteCode),
+        playerId: myPlayerId,
+      });
+    });
+  } else if (platform.isInstantMultiplayer()) {
+    const name = savePlayerName();
+    connectWebSocket(() => {
+      sendMsg({ type: 'create_room', name, playerId: myPlayerId });
+    });
+  }
 });
 connectWebSocket();
 requestAnimationFrame(renderLoop);
