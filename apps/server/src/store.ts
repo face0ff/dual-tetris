@@ -737,7 +737,16 @@ export class ProfileStore {
     if (!run || run.phase !== 'shop') {
       return { ok: false, errorCode: 'INVALID_RUN_PHASE' };
     }
-    this.advanceRunToNextFloor(run);
+    // Выход из кибер-рынка НЕ перескакивает текущий этаж: убираем карточку магазина и возвращаем на карту этого же этажа
+    const remaining = run.nodeChoices.filter((n) => n.type !== 'shop');
+    run.activeNode = null;
+    run.shopItems = [];
+    if (remaining.length > 0) {
+      run.nodeChoices = remaining;
+      run.phase = 'map';
+    } else {
+      this.advanceRunToNextFloor(run);
+    }
     this.save();
     return { ok: true, run: structuredClone(run) };
   }

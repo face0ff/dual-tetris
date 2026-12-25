@@ -488,9 +488,10 @@ export function generateFloorNodes(
     return [makeBattleNode(0), makeEliteNode(1)];
   }
 
-  // Этаж 4 и 9 (перед боссами): выбор между Станцией ремонта и Кибер-рынком
+  // Этаж 4 и 9 (перед боссами): Кибер-рынок (без перескока этажа) + Станция ремонта или Бой с охраной
   if (floor === 4 || floor === 9) {
     return [
+      makeBattleNode(0),
       {
         id: `f${floor}_rest`,
         floor,

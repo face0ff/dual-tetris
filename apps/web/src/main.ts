@@ -591,7 +591,7 @@ function renderRunUI(): void {
     const leaveBtn = document.createElement('button');
     leaveBtn.className = 'btn btn-primary';
     leaveBtn.style.flex = '1';
-    leaveBtn.textContent = isEn ? 'Next Floor →' : 'Дальше по карте →';
+    leaveBtn.textContent = isEn ? '← Back to Floor' : '← Вернуться на этаж';
     leaveBtn.addEventListener('click', () => {
       sendMsg({ type: 'run_shop_leave' });
     });
