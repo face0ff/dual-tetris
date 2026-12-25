@@ -136,7 +136,7 @@ class SoundAndHaptics {
       this.sfxGain.connect(this.ctx.destination);
 
       this.musicGain = this.ctx.createGain();
-      this.musicGain.gain.value = 0.52;
+      this.musicGain.gain.value = 0.36;
       this.musicGain.connect(this.ctx.destination);
 
       // Лёгкий стерео-дилей для неонового синтезатора
@@ -184,7 +184,7 @@ class SoundAndHaptics {
     if (!this.ctx) return;
     for (const ext of ['mp3', 'ogg']) {
       try {
-        const res = await fetch(`${AUDIO_BASE}${name}.${ext}?v=2`);
+        const res = await fetch(`${AUDIO_BASE}${name}.${ext}?v=3`);
         const type = res.headers.get('content-type') ?? '';
         if (!res.ok || type.includes('text/html')) continue;
         const data = await res.arrayBuffer();
