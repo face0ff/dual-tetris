@@ -466,6 +466,11 @@ export function createDualTetrisServer(
         : url.pathname;
       let filePath = path.join(staticDir, normalizedPathname === '/' ? 'index.html' : normalizedPathname);
       if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+        if (normalizedPathname.startsWith('/audio/') || normalizedPathname.startsWith('/assets/')) {
+          res.writeHead(404);
+          res.end('Not found');
+          return;
+        }
         // SPA-фолбэк
         filePath = path.join(staticDir, 'index.html');
       }

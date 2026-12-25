@@ -184,7 +184,7 @@ class SoundAndHaptics {
     if (!this.ctx) return;
     for (const ext of ['mp3', 'ogg']) {
       try {
-        const res = await fetch(`${AUDIO_BASE}${name}.${ext}`);
+        const res = await fetch(`${AUDIO_BASE}${name}.${ext}?v=2`);
         const type = res.headers.get('content-type') ?? '';
         if (!res.ok || type.includes('text/html')) continue;
         const data = await res.arrayBuffer();
