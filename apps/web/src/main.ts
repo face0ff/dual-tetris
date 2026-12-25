@@ -2322,105 +2322,130 @@ function getAbilityIcon(color: 1 | 2 | 3 | 4, effectType?: string): string {
   return '🃏';
 }
 
-// Отрисовка клетки на Canvas 2D в сочном киберпанк 3D-стиле (с учётом выбранного скина)
+// Кэш предрендеренных 3D-неоновых спрайтов клеток (убирает лаги shadowBlur на мобильных -> 60 FPS!)
+const CELL_PAD = 4;
+let spriteCacheKey = '';
+const cellSprites: Record<number, HTMLCanvasElement> = {};
+const ghostSprites: Record<number, HTMLCanvasElement> = {};
+
+function rebuildCellSprites(skin: BlockSkinId): void {
+  const key = `${skin}_${CX}_${CY}`;
+  if (spriteCacheKey === key) return;
+  spriteCacheKey = key;
+
+  const sw = Math.max(4, Math.ceil(CX + CELL_PAD * 2));
+  const sh = Math.max(4, Math.ceil(CY + CELL_PAD * 2));
+  const bx = CELL_PAD + 1;
+  const by = CELL_PAD + 1;
+  const bw = Math.max(2, CX - 2);
+  const bh = Math.max(2, CY - 2);
+
+  for (let colorIdx = 1; colorIdx <= 5; colorIdx++) {
+    const col = COL[colorIdx] || '#ffffff';
+
+    // 1. Основной 3D-неоновый спрайт клетки
+    const c = document.createElement('canvas');
+    c.width = sw;
+    c.height = sh;
+    const ctx = c.getContext('2d')!;
+
+    if (skin === 'neon') {
+      ctx.fillStyle = '#07111f';
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.shadowColor = col;
+      ctx.shadowBlur = 7;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(bx + 1, by + 1, bw - 2, bh - 2);
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = col;
+      ctx.globalAlpha = 0.3;
+      ctx.fillRect(bx + 3, by + 3, Math.max(2, bw - 6), Math.max(2, bh - 6));
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(bx + bw / 2 - 2, by + bh / 2 - 2, 4, 4);
+    } else if (skin === 'cyber') {
+      ctx.fillStyle = '#0b1324';
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.shadowColor = col;
+      ctx.shadowBlur = 6;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(bx + 0.8, by + 0.8, bw - 1.6, bh - 1.6);
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = col;
+      ctx.fillRect(bx + 3.5, by + 3.5, Math.max(2, bw - 7), Math.max(2, bh - 7));
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.fillRect(bx + bw / 2 - 2.5, by + bh / 2 - 2.5, 5, 5);
+    } else {
+      const isCrystal = skin === 'crystal';
+      ctx.shadowColor = col;
+      ctx.shadowBlur = isCrystal ? 8 : 6;
+      ctx.fillStyle = col;
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.shadowBlur = 0;
+
+      const grad = ctx.createLinearGradient(bx, by, bx + bw, by + bh);
+      grad.addColorStop(0, isCrystal ? 'rgba(255,255,255,0.45)' : 'rgba(255,255,255,0.34)');
+      grad.addColorStop(0.45, 'rgba(255,255,255,0.06)');
+      grad.addColorStop(1, 'rgba(0,0,0,0.36)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(bx, by, bw, bh);
+
+      const bevel = isCrystal ? 3.2 : 2.5;
+      ctx.fillStyle = 'rgba(255,255,255,0.48)';
+      ctx.fillRect(bx, by, bw, bevel);
+      ctx.fillRect(bx, by, bevel, bh);
+
+      ctx.fillStyle = 'rgba(0,0,0,0.38)';
+      ctx.fillRect(bx, by + bh - bevel, bw, bevel);
+      ctx.fillRect(bx + bw - bevel, by, bevel, bh);
+
+      ctx.fillStyle = isCrystal ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.14)';
+      ctx.fillRect(
+        bx + bevel + 1,
+        by + bevel + 1,
+        Math.max(2, bw - (bevel + 1) * 2),
+        Math.max(2, bh - (bevel + 1) * 2)
+      );
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.42)';
+      ctx.lineWidth = 0.8;
+      ctx.strokeRect(bx + 0.4, by + 0.4, bw - 0.8, bh - 0.8);
+    }
+    cellSprites[colorIdx] = c;
+
+    // 2. Спрайт неонового призрака приземления
+    const gc = document.createElement('canvas');
+    gc.width = sw;
+    gc.height = sh;
+    const gctx = gc.getContext('2d')!;
+    gctx.globalAlpha = 0.22;
+    gctx.fillStyle = col;
+    gctx.fillRect(bx + 1, by + 1, bw - 2, bh - 2);
+    gctx.globalAlpha = 0.78;
+    gctx.strokeStyle = col;
+    gctx.lineWidth = 1.4;
+    gctx.shadowColor = col;
+    gctx.shadowBlur = 5;
+    gctx.strokeRect(bx + 0.7, by + 0.7, bw - 1.4, bh - 1.4);
+    ghostSprites[colorIdx] = gc;
+  }
+}
+
+// Мгновенная отрисовка клетки через предрендеренный спрайт (1 drawImage вместо shadowBlur!)
 function drawCell(x: number, y: number, colorIdx: number, alpha = 1, isGhost = false): void {
-  const col = COL[colorIdx] || '#fff';
   const skin: BlockSkinId = myProfile?.equippedSkin ?? 'classic';
-  const bx = x + 1;
-  const by = y + 1;
-  const bw = CX - 2;
-  const bh = CY - 2;
-
-  // Призрак приземления — светящийся полупрозрачный контур, как на киберпанк-HUD
-  if (isGhost) {
-    g2.save();
+  rebuildCellSprites(skin);
+  const sprite = isGhost ? ghostSprites[colorIdx] : cellSprites[colorIdx];
+  if (!sprite) return;
+  if (alpha !== 1) {
     g2.globalAlpha = alpha;
-    g2.fillStyle = col;
-    g2.fillRect(bx + 1, by + 1, bw - 2, bh - 2);
-    g2.globalAlpha = Math.min(1, alpha * 2.8);
-    g2.strokeStyle = col;
-    g2.lineWidth = 1.4;
-    g2.shadowColor = col;
-    g2.shadowBlur = 7;
-    g2.strokeRect(bx + 0.7, by + 0.7, bw - 1.4, bh - 1.4);
-    g2.restore();
-    return;
+    g2.drawImage(sprite, x - CELL_PAD, y - CELL_PAD);
+    g2.globalAlpha = 1;
+  } else {
+    g2.drawImage(sprite, x - CELL_PAD, y - CELL_PAD);
   }
-
-  g2.save();
-  g2.globalAlpha = alpha;
-
-  if (skin === 'neon') {
-    g2.fillStyle = '#07111f';
-    g2.fillRect(bx, by, bw, bh);
-    g2.shadowColor = col;
-    g2.shadowBlur = 10;
-    g2.strokeStyle = col;
-    g2.lineWidth = 2;
-    g2.strokeRect(bx + 1, by + 1, bw - 2, bh - 2);
-    g2.shadowBlur = 0;
-    g2.fillStyle = col;
-    g2.globalAlpha = alpha * 0.3;
-    g2.fillRect(bx + 3, by + 3, Math.max(2, bw - 6), Math.max(2, bh - 6));
-    g2.globalAlpha = alpha;
-    g2.fillStyle = '#ffffff';
-    g2.fillRect(bx + bw / 2 - 2, by + bh / 2 - 2, 4, 4);
-    g2.restore();
-    return;
-  }
-
-  if (skin === 'cyber') {
-    g2.fillStyle = '#0b1324';
-    g2.fillRect(bx, by, bw, bh);
-    g2.shadowColor = col;
-    g2.shadowBlur = 9;
-    g2.strokeStyle = col;
-    g2.lineWidth = 1.6;
-    g2.strokeRect(bx + 0.8, by + 0.8, bw - 1.6, bh - 1.6);
-    g2.fillStyle = col;
-    g2.fillRect(bx + 3.5, by + 3.5, Math.max(2, bw - 7), Math.max(2, bh - 7));
-    g2.fillStyle = 'rgba(255,255,255,0.85)';
-    g2.fillRect(bx + bw / 2 - 2.5, by + bh / 2 - 2.5, 5, 5);
-    g2.restore();
-    return;
-  }
-
-  // Сочный 3D-стеклянный неон (для classic и усиленный для crystal)
-  const isCrystal = skin === 'crystal';
-  g2.shadowColor = col;
-  g2.shadowBlur = isCrystal ? 12 : 8;
-  g2.fillStyle = col;
-  g2.fillRect(bx, by, bw, bh);
-  g2.shadowBlur = 0;
-
-  // Внутренний вертикальный стеклянный градиент
-  const grad = g2.createLinearGradient(bx, by, bx + bw, by + bh);
-  grad.addColorStop(0, isCrystal ? 'rgba(255,255,255,0.45)' : 'rgba(255,255,255,0.34)');
-  grad.addColorStop(0.45, 'rgba(255,255,255,0.06)');
-  grad.addColorStop(1, 'rgba(0,0,0,0.36)');
-  g2.fillStyle = grad;
-  g2.fillRect(bx, by, bw, bh);
-
-  // Верхняя и левая скошенные 3D-фаски (блик)
-  const bevel = isCrystal ? 3.2 : 2.5;
-  g2.fillStyle = 'rgba(255,255,255,0.48)';
-  g2.fillRect(bx, by, bw, bevel);
-  g2.fillRect(bx, by, bevel, bh);
-
-  // Нижняя и правая 3D-тени
-  g2.fillStyle = 'rgba(0,0,0,0.38)';
-  g2.fillRect(bx, by + bh - bevel, bw, bevel);
-  g2.fillRect(bx + bw - bevel, by, bevel, bh);
-
-  // Центральная глянцевая грань
-  g2.fillStyle = isCrystal ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.14)';
-  g2.fillRect(bx + bevel + 1, by + bevel + 1, Math.max(2, bw - (bevel + 1) * 2), Math.max(2, bh - (bevel + 1) * 2));
-
-  // Тонкий световой кант по периметру
-  g2.strokeStyle = 'rgba(255,255,255,0.42)';
-  g2.lineWidth = 0.8;
-  g2.strokeRect(bx + 0.4, by + 0.4, bw - 0.8, bh - 0.8);
-  g2.restore();
 }
 
 function rowToScreenY(isOpponent: boolean, r: number): number {
@@ -2434,12 +2459,9 @@ function drawNextBox(piece: PieceShape, x: number, y: number, accent: string, al
   traceChamferRect(x, y, boxW, boxH, 7);
   g2.fillStyle = 'rgba(9, 17, 32, 0.92)';
   g2.fill();
-  g2.shadowColor = accent;
-  g2.shadowBlur = 8;
   g2.strokeStyle = accent;
   g2.lineWidth = 1.6;
   g2.stroke();
-  g2.shadowBlur = 0;
 
   // Декоративная подпись NEXT и техно-линия рядом с левым боксом
   if (alignLeft) {
@@ -2468,11 +2490,8 @@ function drawNextBox(piece: PieceShape, x: number, y: number, accent: string, al
       if (v) {
         const px = x + boxW / 2 - (m[0].length * s) / 2 + j * s;
         const py = y + boxH / 2 - (m.length * s) / 2 + i * s;
-        g2.shadowColor = col;
-        g2.shadowBlur = 6;
         g2.fillStyle = col;
         g2.fillRect(px, py, s - 1.2, s - 1.2);
-        g2.shadowBlur = 0;
         g2.fillStyle = 'rgba(255,255,255,0.45)';
         g2.fillRect(px, py, s - 1.2, 2);
         g2.fillRect(px, py, 2, s - 1.2);
@@ -2555,7 +2574,7 @@ function drawPlayerBoard(playerIndex: 0 | 1, isOpponent: boolean, barColor: stri
               BX + (x + rx) * CX,
               rowToScreenY(false, gy + ry),
               c,
-              c === 5 ? 0.36 : 0.18,
+              c === 5 ? 1 : 0.85,
               true
             );
           }
@@ -2604,15 +2623,16 @@ function drawPlayerBoard(playerIndex: 0 | 1, isOpponent: boolean, barColor: stri
   g2.strokeStyle = isRage ? '#ef4444' : '#334e6f';
   g2.stroke();
 
-  // Боковые неоновые энерго-полосы слева и справа
+  // Боковые неоновые энерго-полосы слева и справа (быстрое свечение без shadowBlur)
   const glowH = BH * 0.42;
   const glowY = oy + (BH - glowH) / 2;
-  g2.shadowColor = accentCol;
-  g2.shadowBlur = 12;
   g2.fillStyle = accentCol;
+  g2.globalAlpha = 0.28;
+  g2.fillRect(BX - 6, glowY - 4, 6, glowH + 8);
+  g2.fillRect(BX + BW, glowY - 4, 6, glowH + 8);
+  g2.globalAlpha = 1;
   g2.fillRect(BX - 4, glowY, 2.5, glowH);
   g2.fillRect(BX + BW + 1.5, glowY, 2.5, glowH);
-  g2.shadowBlur = 0;
 
   // Угловые техно-скобки
   g2.strokeStyle = accentCol;
@@ -2728,11 +2748,8 @@ function drawPlayerBoard(playerIndex: 0 | 1, isOpponent: boolean, barColor: stri
       hpGrad.addColorStop(0.5, '#4ade80');
       hpGrad.addColorStop(1, '#22c55e');
     }
-    g2.shadowColor = isRage ? '#ef4444' : barColor;
-    g2.shadowBlur = 10;
     g2.fillStyle = hpGrad;
     g2.fill();
-    g2.shadowBlur = 0;
     // Глянцевый верхний блик
     g2.fillStyle = 'rgba(255,255,255,0.28)';
     g2.fillRect(BX + 2, by + 1.5, Math.max(0, (BW - 4) * hpRatio), 3.5);
@@ -2812,15 +2829,10 @@ function drawPlayerBoard(playerIndex: 0 | 1, isOpponent: boolean, barColor: stri
       g2.fillRect(sx, slotY, slotW * fillRatio, slotH);
       g2.restore();
 
-      // Неоновая скошенная рамка (светится при готовности!)
-      if (isReady || pulse) {
-        g2.shadowColor = colHex;
-        g2.shadowBlur = isReady ? 12 : 8;
-      }
-      g2.lineWidth = isReady || pulse ? 2 : 1.2;
+      // Неоновая скошенная рамка (быстрое свечение без shadowBlur)
+      g2.lineWidth = isReady || pulse ? 2.2 : 1.2;
       g2.strokeStyle = isReady || pulse ? colHex : `${colHex}66`;
       g2.stroke();
-      g2.shadowBlur = 0;
 
       // Крупная иконка способности справа (как на референсе!)
       const icon = getAbilityIcon(def.color, def.effectType);

@@ -1,8 +1,14 @@
 import { PROTOCOL_VERSION } from '@dual-tetris/core';
+import { Capacitor } from '@capacitor/core';
+import { AdMob, InterstitialAdPluginEvents, RewardAdPluginEvents } from '@capacitor-community/admob';
 import { setLang, type Lang } from './i18n.js';
 import { sfx } from './sound.js';
 
-export type PlatformKind = 'yandex' | 'crazygames' | 'standalone';
+export type PlatformKind = 'yandex' | 'crazygames' | 'android' | 'standalone';
+
+// Официальные тестовые ID Google AdMob (заменяются реальными через VITE_ADMOB_* при релизе)
+const DEFAULT_TEST_INTERSTITIAL_ID = 'ca-app-pub-3940256099942544/1033173712';
+const DEFAULT_TEST_REWARDED_ID = 'ca-app-pub-3940256099942544/5224354917';
 
 interface YandexSdk {
   environment?: { i18n?: { lang?: string } };
@@ -65,10 +71,33 @@ class PlatformAdapter {
   public kind: PlatformKind = 'standalone';
   private yandexSdk: YandexSdk | null = null;
   private crazySdk: CrazyGamesSdk | null = null;
+  private admobReady = false;
   private lastInterstitialAt = 0;
   private readonly interstitialCooldownMs = 90_000;
 
+  private getEnv(key: string): string | undefined {
+    return (import.meta as unknown as { env?: Record<string, string> }).env?.[key];
+  }
+
+  private isAdMobTesting(): boolean {
+    return this.getEnv('VITE_ADMOB_TESTING') !== '0';
+  }
+
   async init(): Promise<void> {
+    // 0. Нативное Android-приложение (Capacitor + Google AdMob)
+    if (typeof window !== 'undefined' && Capacitor.isNativePlatform()) {
+      this.kind = 'android';
+      try {
+        await AdMob.initialize({
+          initializeForTesting: this.isAdMobTesting(),
+        });
+        this.admobReady = true;
+      } catch {
+        this.admobReady = false;
+      }
+      return;
+    }
+
     // 1. Яндекс Игры SDK (если подключён скрипт /sdk.js на портале)
     if (typeof window !== 'undefined' && window.YaGames?.init) {
       try {
@@ -114,12 +143,15 @@ class PlatformAdapter {
     this.kind = 'standalone';
   }
 
-  /** Адрес WebSocket-сервера (для порталов задаётся через VITE_WS_URL при сборке) */
+  /** Адрес WebSocket-сервера (для порталов/Android задаётся через VITE_WS_URL при сборке) */
   getWsUrl(): string {
-    const envUrl = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_WS_URL;
+    const envUrl = this.getEnv('VITE_WS_URL');
     if (envUrl && envUrl.trim()) {
       const sep = envUrl.includes('?') ? '&' : '?';
       return `${envUrl.trim()}${sep}v=${PROTOCOL_VERSION}`;
+    }
+    if (this.kind === 'android' || Capacitor.isNativePlatform()) {
+      return `wss://sonicvamp.win/ws?v=${PROTOCOL_VERSION}`;
     }
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     return `${proto}//${window.location.host}/ws?v=${PROTOCOL_VERSION}`;
@@ -247,6 +279,38 @@ class PlatformAdapter {
       return;
     }
 
+    if (this.kind === 'android' && this.admobReady) {
+      this.lastInterstitialAt = now;
+      const adId = this.getEnv('VITE_ADMOB_INTERSTITIAL_ID') || DEFAULT_TEST_INTERSTITIAL_ID;
+      let finished = false;
+      const done = () => {
+        if (finished) return;
+        finished = true;
+        sfx.setAdMuted(false);
+        onDone?.();
+      };
+      sfx.setAdMuted(true);
+      void (async () => {
+        const subDismiss = await AdMob.addListener(InterstitialAdPluginEvents.Dismissed, () => {
+          subDismiss.remove().catch(() => {});
+          done();
+        });
+        const subFail = await AdMob.addListener(InterstitialAdPluginEvents.FailedToShow, () => {
+          subFail.remove().catch(() => {});
+          done();
+        });
+        try {
+          await AdMob.prepareInterstitial({ adId, isTesting: this.isAdMobTesting() });
+          await AdMob.showInterstitial();
+        } catch {
+          subDismiss.remove().catch(() => {});
+          subFail.remove().catch(() => {});
+          done();
+        }
+      })();
+      return;
+    }
+
     // В автономной версии не мешаем игроку лишними попапами
     onDone?.();
   }
@@ -301,6 +365,33 @@ class PlatformAdapter {
         sfx.setAdMuted(false);
         onFallbackStandalone();
       }
+      return;
+    }
+
+    if (this.kind === 'android' && this.admobReady) {
+      const adId = this.getEnv('VITE_ADMOB_REWARDED_ID') || DEFAULT_TEST_REWARDED_ID;
+      let rewarded = false;
+      sfx.setAdMuted(true);
+      void (async () => {
+        const subReward = await AdMob.addListener(RewardAdPluginEvents.Rewarded, () => {
+          rewarded = true;
+        });
+        const subDismiss = await AdMob.addListener(RewardAdPluginEvents.Dismissed, () => {
+          subReward.remove().catch(() => {});
+          subDismiss.remove().catch(() => {});
+          sfx.setAdMuted(false);
+          if (rewarded) onReward();
+        });
+        try {
+          await AdMob.prepareRewardVideoAd({ adId, isTesting: this.isAdMobTesting() });
+          await AdMob.showRewardVideoAd();
+        } catch {
+          subReward.remove().catch(() => {});
+          subDismiss.remove().catch(() => {});
+          sfx.setAdMuted(false);
+          onFallbackStandalone();
+        }
+      })();
       return;
     }
 
