@@ -2293,8 +2293,37 @@ function renderLeaderboard(entries: LeaderboardEntry[]): void {
   }
 }
 
-// Отрисовка клетки на Canvas 2D с учётом выбранного визуального скина (Классика, 3D-Кристалл, Неон, Кибер)
-function drawCell(x: number, y: number, colorIdx: number, alpha = 1): void {
+// Хелпер: скошенный 8-угольный sci-fi контур
+function traceChamferRect(x: number, y: number, w: number, h: number, cut = 6): void {
+  const c = Math.min(cut, w / 3, h / 3);
+  g2.beginPath();
+  g2.moveTo(x + c, y);
+  g2.lineTo(x + w - c, y);
+  g2.lineTo(x + w, y + c);
+  g2.lineTo(x + w, y + h - c);
+  g2.lineTo(x + w - c, y + h);
+  g2.lineTo(x + c, y + h);
+  g2.lineTo(x, y + h - c);
+  g2.lineTo(x, y + c);
+  g2.closePath();
+}
+
+// Хелпер: иконка способности по effectType / цвету
+function getAbilityIcon(color: 1 | 2 | 3 | 4, effectType?: string): string {
+  if (effectType === 'wave_shield' || effectType === 'wave_reflect' || effectType === 'ice_mirror')
+    return '🛡️';
+  if (effectType === 'vampire') return '🩸';
+  if (effectType === 'phoenix_rebirth') return '🔥';
+  if (effectType === 'time_stop') return '⏱️';
+  if (effectType === 'laser_row' || effectType === 'nova_blast') return '⚡';
+  if (color === 1) return '✚';
+  if (color === 2) return '❄';
+  if (color === 3) return '☄';
+  return '🃏';
+}
+
+// Отрисовка клетки на Canvas 2D в сочном киберпанк 3D-стиле (с учётом выбранного скина)
+function drawCell(x: number, y: number, colorIdx: number, alpha = 1, isGhost = false): void {
   const col = COL[colorIdx] || '#fff';
   const skin: BlockSkinId = myProfile?.equippedSkin ?? 'classic';
   const bx = x + 1;
@@ -2302,84 +2331,155 @@ function drawCell(x: number, y: number, colorIdx: number, alpha = 1): void {
   const bw = CX - 2;
   const bh = CY - 2;
 
-  if (skin === 'classic') {
+  // Призрак приземления — светящийся полупрозрачный контур, как на киберпанк-HUD
+  if (isGhost) {
+    g2.save();
     g2.globalAlpha = alpha;
     g2.fillStyle = col;
-    g2.fillRect(bx, by, bw, bh);
-    g2.globalAlpha = 1;
+    g2.fillRect(bx + 1, by + 1, bw - 2, bh - 2);
+    g2.globalAlpha = Math.min(1, alpha * 2.8);
+    g2.strokeStyle = col;
+    g2.lineWidth = 1.4;
+    g2.shadowColor = col;
+    g2.shadowBlur = 7;
+    g2.strokeRect(bx + 0.7, by + 0.7, bw - 1.4, bh - 1.4);
+    g2.restore();
     return;
   }
 
-  if (skin === 'crystal') {
-    g2.globalAlpha = alpha;
-    g2.fillStyle = col;
-    g2.fillRect(bx, by, bw, bh);
-    // Верхний/левый 3D-блик
-    g2.fillStyle = 'rgba(255,255,255,0.36)';
-    g2.fillRect(bx, by, bw, 3);
-    g2.fillRect(bx, by, 3, bh);
-    // Нижняя/правая 3D-тень
-    g2.fillStyle = 'rgba(0,0,0,0.35)';
-    g2.fillRect(bx, by + bh - 3, bw, 3);
-    g2.fillRect(bx + bw - 3, by, 3, bh);
-    // Внутренняя грань кристалла
-    g2.fillStyle = 'rgba(255,255,255,0.16)';
-    g2.fillRect(bx + 4, by + 4, Math.max(2, bw - 8), Math.max(2, bh - 8));
-    g2.globalAlpha = 1;
-    return;
-  }
+  g2.save();
+  g2.globalAlpha = alpha;
 
   if (skin === 'neon') {
-    g2.globalAlpha = alpha * 0.24;
-    g2.fillStyle = col;
+    g2.fillStyle = '#07111f';
     g2.fillRect(bx, by, bw, bh);
-    g2.globalAlpha = alpha;
+    g2.shadowColor = col;
+    g2.shadowBlur = 10;
     g2.strokeStyle = col;
     g2.lineWidth = 2;
     g2.strokeRect(bx + 1, by + 1, bw - 2, bh - 2);
+    g2.shadowBlur = 0;
+    g2.fillStyle = col;
+    g2.globalAlpha = alpha * 0.3;
+    g2.fillRect(bx + 3, by + 3, Math.max(2, bw - 6), Math.max(2, bh - 6));
+    g2.globalAlpha = alpha;
     g2.fillStyle = '#ffffff';
     g2.fillRect(bx + bw / 2 - 2, by + bh / 2 - 2, 4, 4);
-    g2.globalAlpha = 1;
+    g2.restore();
     return;
   }
 
-  // skin === 'cyber'
-  g2.globalAlpha = alpha;
-  g2.fillStyle = '#0f172a';
-  g2.fillRect(bx, by, bw, bh);
-  g2.strokeStyle = col;
-  g2.lineWidth = 1.6;
-  g2.strokeRect(bx + 0.8, by + 0.8, bw - 1.6, bh - 1.6);
+  if (skin === 'cyber') {
+    g2.fillStyle = '#0b1324';
+    g2.fillRect(bx, by, bw, bh);
+    g2.shadowColor = col;
+    g2.shadowBlur = 9;
+    g2.strokeStyle = col;
+    g2.lineWidth = 1.6;
+    g2.strokeRect(bx + 0.8, by + 0.8, bw - 1.6, bh - 1.6);
+    g2.fillStyle = col;
+    g2.fillRect(bx + 3.5, by + 3.5, Math.max(2, bw - 7), Math.max(2, bh - 7));
+    g2.fillStyle = 'rgba(255,255,255,0.85)';
+    g2.fillRect(bx + bw / 2 - 2.5, by + bh / 2 - 2.5, 5, 5);
+    g2.restore();
+    return;
+  }
+
+  // Сочный 3D-стеклянный неон (для classic и усиленный для crystal)
+  const isCrystal = skin === 'crystal';
+  g2.shadowColor = col;
+  g2.shadowBlur = isCrystal ? 12 : 8;
   g2.fillStyle = col;
-  g2.fillRect(bx + 3, by + 3, Math.max(2, bw - 6), Math.max(2, bh - 6));
-  g2.fillStyle = 'rgba(255,255,255,0.75)';
-  g2.fillRect(bx + bw / 2 - 2.5, by + bh / 2 - 2.5, 5, 5);
-  g2.globalAlpha = 1;
+  g2.fillRect(bx, by, bw, bh);
+  g2.shadowBlur = 0;
+
+  // Внутренний вертикальный стеклянный градиент
+  const grad = g2.createLinearGradient(bx, by, bx + bw, by + bh);
+  grad.addColorStop(0, isCrystal ? 'rgba(255,255,255,0.45)' : 'rgba(255,255,255,0.34)');
+  grad.addColorStop(0.45, 'rgba(255,255,255,0.06)');
+  grad.addColorStop(1, 'rgba(0,0,0,0.36)');
+  g2.fillStyle = grad;
+  g2.fillRect(bx, by, bw, bh);
+
+  // Верхняя и левая скошенные 3D-фаски (блик)
+  const bevel = isCrystal ? 3.2 : 2.5;
+  g2.fillStyle = 'rgba(255,255,255,0.48)';
+  g2.fillRect(bx, by, bw, bevel);
+  g2.fillRect(bx, by, bevel, bh);
+
+  // Нижняя и правая 3D-тени
+  g2.fillStyle = 'rgba(0,0,0,0.38)';
+  g2.fillRect(bx, by + bh - bevel, bw, bevel);
+  g2.fillRect(bx + bw - bevel, by, bevel, bh);
+
+  // Центральная глянцевая грань
+  g2.fillStyle = isCrystal ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.14)';
+  g2.fillRect(bx + bevel + 1, by + bevel + 1, Math.max(2, bw - (bevel + 1) * 2), Math.max(2, bh - (bevel + 1) * 2));
+
+  // Тонкий световой кант по периметру
+  g2.strokeStyle = 'rgba(255,255,255,0.42)';
+  g2.lineWidth = 0.8;
+  g2.strokeRect(bx + 0.4, by + 0.4, bw - 0.8, bh - 0.8);
+  g2.restore();
 }
 
 function rowToScreenY(isOpponent: boolean, r: number): number {
   return isOpponent ? ET + (H - 1 - r) * CY : MT + r * CY;
 }
 
-function drawNextBox(piece: PieceShape, x: number, y: number): void {
+function drawNextBox(piece: PieceShape, x: number, y: number, accent: string, alignLeft: boolean): void {
+  const boxW = 62;
   const boxH = Math.min(44, Math.max(34, MT - FRONT - 8));
-  g2.fillStyle = '#111827';
-  g2.fillRect(x, y, 60, boxH);
+  g2.save();
+  traceChamferRect(x, y, boxW, boxH, 7);
+  g2.fillStyle = 'rgba(9, 17, 32, 0.92)';
+  g2.fill();
+  g2.shadowColor = accent;
+  g2.shadowBlur = 8;
+  g2.strokeStyle = accent;
+  g2.lineWidth = 1.6;
+  g2.stroke();
+  g2.shadowBlur = 0;
+
+  // Декоративная подпись NEXT и техно-линия рядом с левым боксом
+  if (alignLeft) {
+    g2.fillStyle = '#94a3b8';
+    g2.font = 'bold 9.5px system-ui';
+    g2.textAlign = 'left';
+    g2.fillText('NEXT', x + boxW + 7, y + 11);
+    g2.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+    g2.lineWidth = 1;
+    g2.beginPath();
+    g2.moveTo(x + boxW + 38, y + 8);
+    g2.lineTo(BX + BW - boxW - 8, y + 8);
+    g2.stroke();
+    g2.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+    g2.beginPath();
+    g2.moveTo(x + boxW + 6, y + boxH - 8);
+    g2.lineTo(BX + BW - boxW - 8, y + boxH - 8);
+    g2.stroke();
+  }
+
   const m = piece.m;
   const s = 11;
+  const col = COL[piece.c] || '#fff';
   m.forEach((row, i) =>
     row.forEach((v, j) => {
       if (v) {
-        g2.fillStyle = COL[piece.c] || '#fff';
-        g2.fillRect(
-          x + 30 - (m[0].length * s) / 2 + j * s,
-          y + boxH / 2 - (m.length * s) / 2 + i * s,
-          s - 1,
-          s - 1
-        );
+        const px = x + boxW / 2 - (m[0].length * s) / 2 + j * s;
+        const py = y + boxH / 2 - (m.length * s) / 2 + i * s;
+        g2.shadowColor = col;
+        g2.shadowBlur = 6;
+        g2.fillStyle = col;
+        g2.fillRect(px, py, s - 1.2, s - 1.2);
+        g2.shadowBlur = 0;
+        g2.fillStyle = 'rgba(255,255,255,0.45)';
+        g2.fillRect(px, py, s - 1.2, 2);
+        g2.fillRect(px, py, 2, s - 1.2);
       }
     })
   );
+  g2.restore();
 }
 
 function drawPlayerBoard(playerIndex: 0 | 1, isOpponent: boolean, barColor: string): void {
@@ -2393,12 +2493,27 @@ function drawPlayerBoard(playerIndex: 0 | 1, isOpponent: boolean, barColor: stri
   const nextPiece = latestSnapshot.next[playerIndex];
   const curPiece =
     !isOpponent && predictedCur ? predictedCur : latestSnapshot.cur[playerIndex];
+  const isRage = hp < config.rageHpThreshold;
+  const accentCol = isRage ? '#ef4444' : isOpponent ? '#f43f5e' : '#38bdf8';
 
-  g2.fillStyle = flashTimer[playerIndex] > 0 ? '#3b1a1a' : '#111827';
-  g2.fillRect(BX, oy, BW, BH);
+  // Глубокий киберпанк-фон поля с радиальным свечением
+  g2.save();
+  traceChamferRect(BX - 2, oy - 2, BW + 4, BH + 4, 8);
+  const bgGrad = g2.createLinearGradient(BX, oy, BX, oy + BH);
+  if (flashTimer[playerIndex] > 0) {
+    bgGrad.addColorStop(0, '#45121d');
+    bgGrad.addColorStop(1, '#220912');
+  } else {
+    bgGrad.addColorStop(0, '#0a1526');
+    bgGrad.addColorStop(0.5, '#07101e');
+    bgGrad.addColorStop(1, '#091526');
+  }
+  g2.fillStyle = bgGrad;
+  g2.fill();
+  g2.clip();
 
-  // Сетка
-  g2.strokeStyle = '#1c2433';
+  // Тонкая неоновая сетка
+  g2.strokeStyle = isOpponent ? 'rgba(244, 63, 94, 0.08)' : 'rgba(56, 189, 248, 0.09)';
   g2.lineWidth = 1;
   for (let i = 1; i < W; i++) {
     g2.beginPath();
@@ -2422,13 +2537,13 @@ function drawPlayerBoard(playerIndex: 0 | 1, isOpponent: boolean, barColor: stri
     })
   );
 
-  // Активная фигура и её призрак (для джокера рисуем сквозной луч до самой нижней пустой клетки!)
+  // Активная фигура и её неоновый призрак (для джокера — сквозной луч)
   if (curPiece) {
     const { m, c, x, y } = curPiece;
     const gy = !isOpponent ? getGhostY(board, curPiece, W, H) : y;
 
     if (!isOpponent && c === 5 && gy > y) {
-      g2.fillStyle = 'rgba(248, 250, 252, 0.14)';
+      g2.fillStyle = 'rgba(248, 250, 252, 0.16)';
       g2.fillRect(BX + x * CX + CX * 0.25, rowToScreenY(false, y), CX * 0.5, (gy - y + 1) * CY);
     }
 
@@ -2436,7 +2551,13 @@ function drawPlayerBoard(playerIndex: 0 | 1, isOpponent: boolean, barColor: stri
       row.forEach((val, rx) => {
         if (val) {
           if (!isOpponent) {
-            drawCell(BX + (x + rx) * CX, rowToScreenY(false, gy + ry), c, c === 5 ? 0.45 : 0.22);
+            drawCell(
+              BX + (x + rx) * CX,
+              rowToScreenY(false, gy + ry),
+              c,
+              c === 5 ? 0.36 : 0.18,
+              true
+            );
           }
           if (y + ry >= 0 && y + ry < H) {
             drawCell(BX + (x + rx) * CX, rowToScreenY(isOpponent, y + ry), c);
@@ -2448,7 +2569,7 @@ function drawPlayerBoard(playerIndex: 0 | 1, isOpponent: boolean, barColor: stri
 
   // Подсветка разрушенных волной строк
   for (const f of rowFlashes[playerIndex]) {
-    g2.fillStyle = '#fff';
+    g2.fillStyle = '#ffffff';
     g2.globalAlpha = Math.max(0, f.t / 0.6);
     g2.fillRect(BX, rowToScreenY(isOpponent, f.r), BW, CY);
     g2.globalAlpha = 1;
@@ -2464,68 +2585,171 @@ function drawPlayerBoard(playerIndex: 0 | 1, isOpponent: boolean, barColor: stri
 
   // Оверлей заморозки
   if (freeze > 0) {
-    g2.fillStyle = 'rgba(125,211,252,.25)';
+    g2.fillStyle = 'rgba(56, 189, 248, 0.22)';
     g2.fillRect(BX, oy, BW, BH);
     g2.fillStyle = '#e0f2fe';
     g2.font = 'bold 16px system-ui';
     g2.textAlign = 'center';
+    g2.shadowColor = '#38bdf8';
+    g2.shadowBlur = 10;
     g2.fillText(`${S.frozenPrefix}${freeze.toFixed(1)}`, BX + BW / 2, oy + BH / 2);
+    g2.shadowBlur = 0;
   }
+  g2.restore();
 
-  // Рамка доски
-  g2.lineWidth = 2.5;
-  g2.strokeStyle = hp < config.rageHpThreshold ? '#ef4444' : '#374151';
-  g2.strokeRect(BX - 1, oy - 1, BW + 2, BH + 2);
+  // Скошенная sci-fi рамка доски + светящиеся боковые энерго-полосы (как на референсе!)
+  g2.save();
+  traceChamferRect(BX - 2, oy - 2, BW + 4, BH + 4, 8);
+  g2.lineWidth = 2;
+  g2.strokeStyle = isRage ? '#ef4444' : '#334e6f';
+  g2.stroke();
 
-  // Компактная полоса HP и подпись игрока прямо у краёв экрана
-  const by = isOpponent ? ET - 16 : MT + BH + 4;
-  const ly = isOpponent ? ET - 21 : MT + BH + 28;
+  // Боковые неоновые энерго-полосы слева и справа
+  const glowH = BH * 0.42;
+  const glowY = oy + (BH - glowH) / 2;
+  g2.shadowColor = accentCol;
+  g2.shadowBlur = 12;
+  g2.fillStyle = accentCol;
+  g2.fillRect(BX - 4, glowY, 2.5, glowH);
+  g2.fillRect(BX + BW + 1.5, glowY, 2.5, glowH);
+  g2.shadowBlur = 0;
+
+  // Угловые техно-скобки
+  g2.strokeStyle = accentCol;
+  g2.lineWidth = 2;
+  const brk = 12;
+  // Верх-лево
+  g2.beginPath();
+  g2.moveTo(BX - 2, oy + brk);
+  g2.lineTo(BX - 2, oy + 6);
+  g2.lineTo(BX + 6, oy - 2);
+  g2.lineTo(BX + brk + 4, oy - 2);
+  g2.stroke();
+  // Верх-право
+  g2.beginPath();
+  g2.moveTo(BX + BW - brk - 4, oy - 2);
+  g2.lineTo(BX + BW - 6, oy - 2);
+  g2.lineTo(BX + BW + 2, oy + 6);
+  g2.lineTo(BX + BW + 2, oy + brk);
+  g2.stroke();
+  // Низ-лево
+  g2.beginPath();
+  g2.moveTo(BX - 2, oy + BH - brk);
+  g2.lineTo(BX - 2, oy + BH - 6);
+  g2.lineTo(BX + 6, oy + BH + 2);
+  g2.lineTo(BX + brk + 4, oy + BH + 2);
+  g2.stroke();
+  // Низ-право
+  g2.beginPath();
+  g2.moveTo(BX + BW - brk - 4, oy + BH + 2);
+  g2.lineTo(BX + BW - 6, oy + BH + 2);
+  g2.lineTo(BX + BW + 2, oy + BH - 6);
+  g2.lineTo(BX + BW + 2, oy + BH - brk);
+  g2.stroke();
+  g2.restore();
+
+  // Sci-Fi полоса HP и подпись игрока
+  const by = isOpponent ? ET - 18 : MT + BH + 5;
+  const ly = isOpponent ? ET - 23 : MT + BH + 29;
   const title = getPlayerLabel(playerIndex).toUpperCase();
 
+  g2.save();
   g2.textAlign = 'left';
-  g2.fillStyle = '#e5e7eb';
-  g2.font = 'bold 11.5px system-ui';
-  g2.fillText(
+  g2.fillStyle = '#f1f5f9';
+  g2.font = '900 12px system-ui';
+  const labelText =
     title +
-      (hp < config.rageHpThreshold ? `  ${S.rage}` : '') +
-      (combo > 1 ? `   ${S.comboPrefix}${combo}` : ''),
-    BX,
-    ly
-  );
+    (isRage ? `  ${S.rage}` : '') +
+    (combo > 1 ? `   ${S.comboPrefix}${combo}` : '');
+  g2.fillText(labelText, BX, ly);
 
-  // Мини-индикаторы энергии соперника справа над его полосой HP
+  // Декоративные техно-насечки //// рядом с именем
+  const tw = g2.measureText(labelText).width;
+  g2.fillStyle = accentCol;
+  g2.globalAlpha = 0.65;
+  for (let k = 0; k < 4; k++) {
+    g2.beginPath();
+    g2.moveTo(BX + tw + 8 + k * 6, ly);
+    g2.lineTo(BX + tw + 11 + k * 6, ly - 8);
+    g2.lineTo(BX + tw + 14 + k * 6, ly - 8);
+    g2.lineTo(BX + tw + 11 + k * 6, ly);
+    g2.closePath();
+    g2.fill();
+  }
+  g2.globalAlpha = 1;
+
+  // Мини-индикаторы энергии соперника справа над его полосой HP (с иконками!)
   const energy = latestSnapshot.energy?.[playerIndex] ?? { green: 0, blue: 0, red: 0, yellow: 0 };
   if (isOpponent) {
     const eVals = [energy.green, energy.blue, energy.red, energy.yellow];
-    const pillW = 36;
+    const eIcons = ['✚', '❄', '☄', '★'];
+    const pillW = 38;
     const gap = 4;
     const startX = BX + BW - (pillW * 4 + gap * 3);
     for (let i = 0; i < 4; i++) {
       const px = startX + i * (pillW + gap);
-      const py = ET - 31;
-      g2.fillStyle = '#1f2937';
-      g2.fillRect(px, py, pillW, 11);
-      g2.fillStyle = COL[i + 1];
-      g2.globalAlpha = 0.35;
-      g2.fillRect(px, py, (pillW * Math.min(config.energyMax, eVals[i])) / config.energyMax, 11);
+      const py = ET - 34;
+      traceChamferRect(px, py, pillW, 13, 3);
+      g2.fillStyle = 'rgba(11, 20, 36, 0.92)';
+      g2.fill();
+      g2.strokeStyle = COL[i + 1];
+      g2.globalAlpha = 0.7;
+      g2.lineWidth = 1;
+      g2.stroke();
       g2.globalAlpha = 1;
       g2.fillStyle = COL[i + 1];
       g2.font = 'bold 9.5px system-ui';
       g2.textAlign = 'center';
-      g2.fillText(`${eVals[i]}`, px + pillW / 2, py + 9);
+      g2.fillText(`${eIcons[i]} ${eVals[i]}`, px + pillW / 2, py + 9.5);
     }
     g2.textAlign = 'left';
   }
 
-  g2.fillStyle = '#1f2937';
-  g2.fillRect(BX, by, BW, 12);
-  g2.fillStyle = hp < config.rageHpThreshold ? '#ef4444' : barColor;
-  g2.fillRect(BX, by, (BW * Math.max(0, hp)) / playerMaxHp, 12);
-  g2.fillStyle = '#fff';
-  g2.font = 'bold 10px system-ui';
-  g2.fillText(`${Math.max(0, Math.round(hp))} / ${playerMaxHp}`, BX + 5, by + 9.5);
+  // Глянцевая светящаяся шкала HP
+  const hpH = 13;
+  const hpRatio = Math.max(0, Math.min(1, hp / Math.max(1, playerMaxHp)));
+  traceChamferRect(BX, by, BW, hpH, 4);
+  g2.fillStyle = '#0c1627';
+  g2.fill();
+  g2.strokeStyle = isRage ? '#ef4444' : isOpponent ? 'rgba(244,63,94,0.6)' : 'rgba(34,197,94,0.6)';
+  g2.lineWidth = 1.2;
+  g2.stroke();
 
-  // Панель из 4 слотов способностей и энергии игрока внизу экрана (Фаза 1А + 1Б)
+  if (hpRatio > 0) {
+    g2.save();
+    traceChamferRect(BX + 1, by + 1, Math.max(4, (BW - 2) * hpRatio), hpH - 2, 3);
+    const hpGrad = g2.createLinearGradient(BX, by, BX + BW, by);
+    if (isRage || isOpponent) {
+      hpGrad.addColorStop(0, '#e11d48');
+      hpGrad.addColorStop(0.5, '#fb7185');
+      hpGrad.addColorStop(1, '#f43f5e');
+    } else {
+      hpGrad.addColorStop(0, '#16a34a');
+      hpGrad.addColorStop(0.5, '#4ade80');
+      hpGrad.addColorStop(1, '#22c55e');
+    }
+    g2.shadowColor = isRage ? '#ef4444' : barColor;
+    g2.shadowBlur = 10;
+    g2.fillStyle = hpGrad;
+    g2.fill();
+    g2.shadowBlur = 0;
+    // Глянцевый верхний блик
+    g2.fillStyle = 'rgba(255,255,255,0.28)';
+    g2.fillRect(BX + 2, by + 1.5, Math.max(0, (BW - 4) * hpRatio), 3.5);
+    g2.restore();
+  }
+
+  // Текст HP строго по центру шкалы (как на референсе!)
+  g2.fillStyle = '#ffffff';
+  g2.font = 'bold 10.5px system-ui';
+  g2.textAlign = 'center';
+  g2.shadowColor = 'rgba(0,0,0,0.85)';
+  g2.shadowBlur = 4;
+  g2.fillText(`${Math.max(0, Math.round(hp))} / ${playerMaxHp}`, BX + BW / 2, by + 10);
+  g2.shadowBlur = 0;
+  g2.restore();
+
+  // Панель из 4 киберпанк-карточек способностей внизу экрана
   if (!isOpponent) {
     const eByColor: Record<1 | 2 | 3 | 4, number> = {
       1: energy.green,
@@ -2541,8 +2765,8 @@ function drawPlayerBoard(playerIndex: 0 | 1, isOpponent: boolean, barColor: stri
     ];
     const gap = 6;
     const slotW = (BW - gap * 3) / 4;
-    const slotY = MT + BH + 32;
-    const slotH = 38;
+    const slotY = MT + BH + 33;
+    const slotH = 40;
 
     for (let i = 0; i < 4; i++) {
       const sx = BX + i * (slotW + gap);
@@ -2550,16 +2774,20 @@ function drawPlayerBoard(playerIndex: 0 | 1, isOpponent: boolean, barColor: stri
       const slot = slots[i];
       const def = slot?.abilityId ? config.abilities[slot.abilityId] : undefined;
 
+      g2.save();
+      traceChamferRect(sx, slotY, slotW, slotH, 6);
+
       if (!def) {
-        g2.fillStyle = '#0f172a';
-        g2.fillRect(sx, slotY, slotW, slotH);
+        g2.fillStyle = '#0a1220';
+        g2.fill();
         g2.lineWidth = 1;
         g2.strokeStyle = '#1e293b';
-        g2.strokeRect(sx, slotY, slotW, slotH);
+        g2.stroke();
         g2.fillStyle = '#64748b';
         g2.font = '10px system-ui';
         g2.textAlign = 'center';
-        g2.fillText(S.emptySlot, sx + slotW / 2, slotY + 23);
+        g2.fillText(S.emptySlot, sx + slotW / 2, slotY + 24);
+        g2.restore();
         continue;
       }
 
@@ -2568,41 +2796,74 @@ function drawPlayerBoard(playerIndex: 0 | 1, isOpponent: boolean, barColor: stri
       const isReady = curEnergy >= def.energyCost && !frozenBlocked;
       const colHex = COL[def.color];
 
-      g2.fillStyle = isReady ? '#17253b' : '#0f172a';
-      g2.fillRect(sx, slotY, slotW, slotH);
+      // Стеклянный фон карточки
+      const cardGrad = g2.createLinearGradient(sx, slotY, sx, slotY + slotH);
+      cardGrad.addColorStop(0, isReady ? '#142844' : '#0b1424');
+      cardGrad.addColorStop(1, '#070d18');
+      g2.fillStyle = cardGrad;
+      g2.fill();
 
-      // Полоса накопления энергии к стоимости способности
+      // Заполнение прогресса внутри карточки
       const fillRatio = Math.min(1, curEnergy / Math.max(1, def.energyCost));
+      g2.save();
+      g2.clip();
       g2.fillStyle = colHex;
-      g2.globalAlpha = isReady ? 0.38 : 0.16;
+      g2.globalAlpha = isReady ? 0.34 : 0.14;
       g2.fillRect(sx, slotY, slotW * fillRatio, slotH);
+      g2.restore();
+
+      // Неоновая скошенная рамка (светится при готовности!)
+      if (isReady || pulse) {
+        g2.shadowColor = colHex;
+        g2.shadowBlur = isReady ? 12 : 8;
+      }
+      g2.lineWidth = isReady || pulse ? 2 : 1.2;
+      g2.strokeStyle = isReady || pulse ? colHex : `${colHex}66`;
+      g2.stroke();
+      g2.shadowBlur = 0;
+
+      // Крупная иконка способности справа (как на референсе!)
+      const icon = getAbilityIcon(def.color, def.effectType);
+      g2.fillStyle = isReady ? '#ffffff' : colHex;
+      g2.globalAlpha = isReady ? 0.95 : 0.72;
+      g2.font = 'bold 16px system-ui';
+      g2.textAlign = 'right';
+      g2.fillText(icon, sx + slotW - 5, slotY + 27);
       g2.globalAlpha = 1;
 
-      g2.lineWidth = isReady || pulse ? 2 : 1;
-      g2.strokeStyle = isReady || pulse ? colHex : '#334155';
-      g2.strokeRect(sx, slotY, slotW, slotH);
-
-      // Название способности и уровень
+      // Название способности слева сверху
       const lvl = slot?.level && slot.level > 1 ? `★${slot.level}` : '';
       const dispName = getAbilityDisplayName(def.id, def.name);
-      g2.fillStyle = isReady ? '#ffffff' : '#94a3b8';
-      g2.font = 'bold 10px system-ui';
+      g2.fillStyle = isReady ? '#ffffff' : '#e2e8f0';
+      g2.font = 'bold 9.5px system-ui';
       g2.textAlign = 'left';
-      g2.fillText(`${i + 1}.${dispName}${lvl}`, sx + 4, slotY + 14, slotW - 8);
+      g2.fillText(`${i + 1}. ${dispName}${lvl}`, sx + 5, slotY + 14, slotW - 10);
 
-      // Текущая энергия / Стоимость
-      g2.fillStyle = isReady ? colHex : '#cbd5e1';
-      g2.font = 'bold 11.5px system-ui';
-      g2.textAlign = 'right';
-      g2.fillText(`${curEnergy}/${def.energyCost}`, sx + slotW - 5, slotY + 31);
+      // Мини-полоска заряда + счётчик энергии слева снизу
+      const barW = Math.max(18, slotW - 28);
+      g2.fillStyle = 'rgba(255,255,255,0.12)';
+      g2.fillRect(sx + 5, slotY + 31, barW, 3);
+      g2.fillStyle = colHex;
+      g2.fillRect(sx + 5, slotY + 31, barW * fillRatio, 3);
+
+      g2.fillStyle = isReady ? colHex : '#94a3b8';
+      g2.font = 'bold 10px system-ui';
+      g2.fillText(`${curEnergy}/${def.energyCost}`, sx + 5, slotY + 28);
+      g2.restore();
     }
     g2.textAlign = 'left';
   }
 
-  // Окно следующей фигуры в зазоре
+  // Окна следующей фигуры в зазоре: слева — NEXT игрока (циан), справа — NEXT соперника (золото)
   const boxH = Math.min(44, Math.max(34, MT - FRONT - 8));
   const boxY = FRONT + (MT - FRONT - boxH) / 2;
-  drawNextBox(nextPiece, isOpponent ? BX : BX + BW - 60, boxY);
+  drawNextBox(
+    nextPiece,
+    isOpponent ? BX + BW - 62 : BX,
+    boxY,
+    isOpponent ? '#facc15' : '#38bdf8',
+    !isOpponent
+  );
 }
 
 let lastFrameTime = performance.now();
@@ -2636,13 +2897,21 @@ function renderLoop(now: number): void {
     msgs = msgs.filter((m) => m.l > 0);
   }
 
-  g2.fillStyle = '#0b0e17';
+  const bgCanvasGrad = g2.createLinearGradient(0, 0, 0, CH);
+  bgCanvasGrad.addColorStop(0, '#090e1c');
+  bgCanvasGrad.addColorStop(0.5, '#060a14');
+  bgCanvasGrad.addColorStop(1, '#08101e');
+  g2.fillStyle = bgCanvasGrad;
   g2.fillRect(0, 0, CW, CH);
   g2.save();
   const shakeOff = fx.offset();
   g2.translate(shakeOff.x, shakeOff.y);
 
   if (latestSnapshot) {
+    sfx.setRage(
+      latestSnapshot.hp[0] < config.rageHpThreshold ||
+        latestSnapshot.hp[1] < config.rageHpThreshold
+    );
     const oppIndex: 0 | 1 = youIndex === 0 ? 1 : 0;
     drawPlayerBoard(oppIndex, true, '#f43f5e');
     drawPlayerBoard(youIndex, false, '#22c55e');
@@ -2651,16 +2920,20 @@ function renderLoop(now: number): void {
       const up = w.owner === youIndex;
       const wy = waveUToScreenY(w.u);
       const col = WC[w.col] || (up ? '34,211,238' : '244,63,94');
-      const h = 3 + w.pow * 2;
-      const gr = g2.createLinearGradient(0, wy, 0, wy + (up ? 60 : -60));
-      gr.addColorStop(0, `rgba(${col},.7)`);
+      const h = 4 + w.pow * 2.4;
+      const gr = g2.createLinearGradient(0, wy, 0, wy + (up ? 72 : -72));
+      gr.addColorStop(0, `rgba(${col},.85)`);
       gr.addColorStop(1, `rgba(${col},0)`);
       g2.fillStyle = gr;
-      g2.fillRect(BX - 6, up ? wy : wy - 60, BW + 12, 60);
+      g2.fillRect(BX - 8, up ? wy : wy - 72, BW + 16, 72);
+      g2.save();
+      g2.shadowColor = `rgb(${col})`;
+      g2.shadowBlur = 16;
       g2.fillStyle = `rgb(${col})`;
-      g2.fillRect(BX - 6, wy - h / 2, BW + 12, h);
-      g2.fillStyle = '#fff';
-      g2.fillRect(BX - 6, wy - 1, BW + 12, 2);
+      g2.fillRect(BX - 8, wy - h / 2, BW + 16, h);
+      g2.fillStyle = '#ffffff';
+      g2.fillRect(BX - 8, wy - 1.2, BW + 16, 2.4);
+      g2.restore();
     }
 
     for (const s of sparks) {
