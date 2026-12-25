@@ -5,7 +5,7 @@
  * иначе работает встроенный Web Audio киберпанк-движок (бочка, снейр, хэты,
  * резонансный sawtooth-бас, неоновый арпеджиатор/лид с дилеем и сочные SFX).
  */
-const AUDIO_BASE = '/audio/';
+const AUDIO_BASE = './audio/';
 
 const SFX_NAMES = [
   'move',
@@ -132,11 +132,11 @@ class SoundAndHaptics {
       this.ctx = new AudioCtx();
 
       this.sfxGain = this.ctx.createGain();
-      this.sfxGain.gain.value = 0.9;
+      this.sfxGain.gain.value = 0.72;
       this.sfxGain.connect(this.ctx.destination);
 
       this.musicGain = this.ctx.createGain();
-      this.musicGain.gain.value = 0.34;
+      this.musicGain.gain.value = 0.52;
       this.musicGain.connect(this.ctx.destination);
 
       // Лёгкий стерео-дилей для неонового синтезатора
@@ -182,7 +182,7 @@ class SoundAndHaptics {
 
   private async loadOne(name: BufferName): Promise<void> {
     if (!this.ctx) return;
-    for (const ext of ['ogg', 'mp3']) {
+    for (const ext of ['mp3', 'ogg']) {
       try {
         const res = await fetch(`${AUDIO_BASE}${name}.${ext}`);
         const type = res.headers.get('content-type') ?? '';
@@ -458,7 +458,7 @@ class SoundAndHaptics {
   private beginMusic(): void {
     const ctx = this.getCtx();
     if (!ctx || !this.musicGain) return;
-    if (this.musicSource || this.synthTimer) return;
+    if (this.musicSource) return;
 
     const buf = this.buffers.music;
     if (buf) {
@@ -471,58 +471,10 @@ class SoundAndHaptics {
         this.musicSource = src;
         return;
       } catch {
-        // падаем на процедурный саундтрек
+        // ignore
       }
     }
-
-    // 124 BPM -> 16-я нота = 121 ms
-    this.synthStep = 0;
-    this.synthTimer = setInterval(() => {
-      if (!this.enabled || this.adMuted) return;
-      const step = this.synthStep;
-      const i64 = step % 64;
-      const bar = Math.floor(step / 16) % 8;
-
-      // 1. Киберпанк-бочка (4-on-the-floor)
-      if (i64 % 4 === 0) {
-        this.tone(142, 0.13, 'sine', 0.34, 0, 38, true);
-        this.noiseBurst(0.018, 0.05, 'bandpass', 1800, true);
-      }
-
-      // 2. Снейр / Клэп на 2-ю и 4-ю доли
-      if (i64 % 8 === 4) {
-        this.noiseBurst(0.13, 0.14, 'bandpass', 1600, true);
-        this.tone(185, 0.08, 'triangle', 0.11, 0, 95, true);
-      }
-
-      // 3. Хэты (на 8-е, а в режиме Rage — энергичные 16-е)
-      if (i64 % 2 === 1) {
-        this.noiseBurst(0.035, i64 % 4 === 2 ? 0.07 : 0.045, 'highpass', 7800, true);
-      } else if (this.rageMode) {
-        this.noiseBurst(0.02, 0.03, 'highpass', 9200, true);
-      }
-
-      // 4. Rolling Darksynth Sawtooth Bass (16-е ноты с резонансным фильтром)
-      const bassFreq = BASS_SEQ[i64];
-      const bassCutoff = this.rageMode ? 1250 : i64 % 4 === 2 ? 980 : 620;
-      this.tone(bassFreq, 0.115, 'sawtooth', 0.145, 0, undefined, true, bassCutoff);
-
-      // 5. Неоновый арпеджиатор (тихий, но создающий атмосферу киберпанка)
-      const arpFreq = ARP_SEQ[i64];
-      if (i64 % 2 === 0 || this.rageMode) {
-        this.tone(arpFreq, 0.13, 'triangle', 0.045, 0, undefined, true, 2400);
-      }
-
-      // 6. Главный киберпанк-лид (вступает во 2-й половине 8-тактового цикла или в Rage)
-      if (bar >= 4 || this.rageMode) {
-        const leadFreq = LEAD_SEQ[i64];
-        if (leadFreq > 0) {
-          this.playSynthLead(leadFreq, 0.26, 0.06);
-        }
-      }
-
-      this.synthStep++;
-    }, 121);
+    // Если music.mp3 ещё загружается, loadAll() автоматически запустит его сразу после декодирования.
   }
 
   private haltMusic(): void {

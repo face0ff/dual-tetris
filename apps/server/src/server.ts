@@ -479,6 +479,9 @@ export function createDualTetrisServer(
           '.png': 'image/png',
           '.ico': 'image/x-icon',
           '.json': 'application/json; charset=utf-8',
+          '.mp3': 'audio/mpeg',
+          '.ogg': 'audio/ogg',
+          '.wav': 'audio/wav',
         };
         res.writeHead(200, { 'Content-Type': mimeTypes[ext] ?? 'application/octet-stream' });
         fs.createReadStream(filePath).pipe(res);
