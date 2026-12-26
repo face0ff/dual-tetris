@@ -1781,7 +1781,12 @@ function connectWebSocket(onOpen?: () => void): void {
     if (msg.type === 'run_state') {
       activeRun = msg.run;
       renderRunUI();
-      if (activeRun && activeRun.phase !== 'battle' && inRoguelikeBattle) {
+      if (
+        activeRun &&
+        (activeRun.phase === 'reward' ||
+          activeRun.phase === 'victory' ||
+          activeRun.phase === 'defeat')
+      ) {
         inRoguelikeBattle = false;
         roomState = 'home';
         updateScreens();
@@ -1974,7 +1979,13 @@ function connectWebSocket(onOpen?: () => void): void {
       }, 350);
 
       // В Roguelike-забеге возвращаемся сразу на экран наград/итога забега
-      if (inRoguelikeBattle) {
+      if (
+        inRoguelikeBattle ||
+        (activeRun &&
+          (activeRun.phase === 'reward' ||
+            activeRun.phase === 'victory' ||
+            activeRun.phase === 'defeat'))
+      ) {
         inRoguelikeBattle = false;
         roomState = 'home';
         updateScreens();

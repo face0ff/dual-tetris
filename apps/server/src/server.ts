@@ -1704,17 +1704,21 @@ export function createDualTetrisServer(
               won,
               room.match.players[0].hp
             );
-            if (runFinish) {
-              send(room.players[0].ws, { type: 'profile', profile: runFinish.profile });
-              send(room.players[0].ws, { type: 'run_state', run: runFinish.run });
-            }
             send(room.players[0].ws, {
               type: 'match_end',
               winner: room.match.winner,
               reason: room.match.endReason ?? 'ko',
               hp: [room.match.players[0].hp, room.match.players[1].hp],
             });
-            broadcastRoomState(room);
+            if (runFinish) {
+              send(room.players[0].ws, { type: 'profile', profile: runFinish.profile });
+              send(room.players[0].ws, { type: 'run_state', run: runFinish.run });
+            }
+            // В Рогалике нет реванша в комнате — сразу освобождаем сокет от комнаты
+            if (room.players[0].ws) {
+              socketToRoom.delete(room.players[0].ws);
+            }
+            rooms.delete(room.code);
             continue;
           }
 

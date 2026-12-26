@@ -604,4 +604,84 @@ describe('Интеграционные и нагрузочные тесты се
 
     c1.close();
   });
+
+  it('Регрессия Roguelike: порядок пакетов match_end -> run_state (без room finished), воскрешение revive_run_ad и удвоение монет double_run_reward_ad', async () => {
+    server = createDualTetrisServer();
+    const port = await server.listen(0, '127.0.0.1');
+    const c1 = await TestWsClient.connect(port);
+
+    c1.send({ type: 'auth_profile', playerId: 'rl_revive_test', name: 'Тестер' });
+    await c1.waitFor('profile');
+
+    c1.send({ type: 'start_run' });
+    const runStart = await c1.waitFor('run_state', (m) => m.run !== null);
+    const battleNode = runStart.run!.nodeChoices.find((n) => n.type === 'battle')!;
+
+    // 1. Победа на 1-м этаже: проверяем, что match_end приходит ДО run_state(reward), и нет room(finished)
+    c1.messages.length = 0;
+    c1.send({ type: 'choose_run_node', nodeId: battleNode.id });
+    const roomMsg1 = await c1.waitFor('room');
+    await c1.waitFor('match_start');
+    c1.messages.length = 0;
+
+    const r1 = server.rooms.get(roomMsg1.code)!;
+    r1.match!.players[0].hp = 80;
+    r1.match!.players[1].hp = 0;
+
+    const rewardRun = await c1.waitFor('run_state', (m) => m.run?.phase === 'reward', 3000);
+    const typesOrder = c1.messages.map((m) => m.type);
+    expect(typesOrder.indexOf('match_end')).toBeGreaterThanOrEqual(0);
+    expect(typesOrder.indexOf('match_end')).toBeLessThan(typesOrder.lastIndexOf('run_state'));
+    expect(c1.messages.some((m) => m.type === 'room' && m.state === 'finished')).toBe(false);
+
+    // Выбираем награду -> этаж 2
+    c1.messages.length = 0;
+    c1.send({ type: 'choose_run_reward', rewardId: rewardRun.run!.rewardOptions[0].id });
+    const floor2 = await c1.waitFor('run_state', (m) => m.run?.floor === 2, 3000);
+    const f2Battle = floor2.run!.nodeChoices.find(
+      (n) => n.type === 'battle' || n.type === 'elite'
+    )!;
+
+    // 2. Поражение на 2-м этаже -> phase === 'defeat' -> воскрешение revive_run_ad
+    c1.messages.length = 0;
+    c1.send({ type: 'choose_run_node', nodeId: f2Battle.id });
+    const roomMsg2 = await c1.waitFor('room');
+    await c1.waitFor('match_start');
+
+    const r2 = server.rooms.get(roomMsg2.code)!;
+    r2.match!.players[0].hp = 0;
+
+    const defeatRun = await c1.waitFor('run_state', (m) => m.run?.phase === 'defeat', 3000);
+    expect(defeatRun.run!.reviveUsed).toBeFalsy();
+
+    // Воскрешаем за рекламу
+    c1.messages.length = 0;
+    c1.send({ type: 'revive_run_ad' });
+    const revived = await c1.waitFor('run_state', (m) => m.run?.phase === 'map', 3000);
+    expect(revived.run!.floor).toBe(2);
+    expect(revived.run!.hp).toBe(Math.round(revived.run!.maxHp * 0.5));
+    expect(revived.run!.reviveUsed).toBe(true);
+    expect(revived.run!.nodeChoices.length).toBeGreaterThan(0);
+
+    // 3. Повторное поражение -> удвоение монет double_run_reward_ad
+    const f2BattleAgain = revived.run!.nodeChoices.find(
+      (n) => n.type === 'battle' || n.type === 'elite'
+    )!;
+    c1.messages.length = 0;
+    c1.send({ type: 'choose_run_node', nodeId: f2BattleAgain.id });
+    const roomMsg3 = await c1.waitFor('room');
+    await c1.waitFor('match_start');
+    server.rooms.get(roomMsg3.code)!.match!.players[0].hp = 0;
+
+    const defeat2 = await c1.waitFor('run_state', (m) => m.run?.phase === 'defeat', 3000);
+    const coinsBeforeDouble = defeat2.run!.lastSummary!.metaCoinsEarned;
+    expect(coinsBeforeDouble).toBeGreaterThan(0);
+
+    c1.messages.length = 0;
+    c1.send({ type: 'double_run_reward_ad' });
+    const doubled = await c1.waitFor('run_state', (m) => m.run?.rewardDoubled === true, 3000);
+    expect(doubled.run!.lastSummary!.metaCoinsEarned).toBe(coinsBeforeDouble * 2);
+
+    c1.close();
+  });
 });
