@@ -644,7 +644,9 @@ function renderRunUI(): void {
       reviveBtn.textContent = reviveLabel;
       reviveBtn.addEventListener('click', () => {
         runRewardedButton(reviveBtn, reviveLabel, () => {
-          sendMsg({ type: 'revive_run_ad' });
+          connectWebSocket(() => {
+            sendMsg({ type: 'revive_run_ad' });
+          });
           sfx.heal();
         });
       });
@@ -662,7 +664,9 @@ function renderRunUI(): void {
       dblBtn.textContent = dblLabel;
       dblBtn.addEventListener('click', () => {
         runRewardedButton(dblBtn, dblLabel, () => {
-          sendMsg({ type: 'double_run_reward_ad' });
+          connectWebSocket(() => {
+            sendMsg({ type: 'double_run_reward_ad' });
+          });
           sfx.coin();
         });
       });
@@ -1698,8 +1702,14 @@ setInterval(() => {
 }, 2000);
 
 function connectWebSocket(onOpen?: () => void): void {
-  if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
-    if (ws.readyState === WebSocket.OPEN && onOpen) onOpen();
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    if (onOpen) onOpen();
+    return;
+  }
+  if (ws && ws.readyState === WebSocket.CONNECTING) {
+    if (onOpen) {
+      ws.addEventListener('open', () => setTimeout(onOpen, 50), { once: true });
+    }
     return;
   }
 

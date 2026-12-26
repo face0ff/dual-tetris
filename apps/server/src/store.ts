@@ -456,6 +456,10 @@ export class ProfileStore {
     run.phase = 'map';
     run.activeNode = null;
     run.lastSummary = undefined;
+    if (!run.nodeChoices || run.nodeChoices.length === 0) {
+      const rng = new SeededRng(run.seed + run.floor * 3571);
+      run.nodeChoices = generateFloorNodes(run.floor, run.ascension, rng);
+    }
     this.save();
     return { ok: true, run: structuredClone(run) };
   }

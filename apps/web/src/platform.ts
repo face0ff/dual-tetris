@@ -378,6 +378,13 @@ class PlatformAdapter {
     if (this.kind === 'android' && this.admobReady) {
       const adId = this.getEnv('VITE_ADMOB_REWARDED_ID') || DEFAULT_TEST_REWARDED_ID;
       let rewarded = false;
+      let granted = false;
+      const tryGrant = () => {
+        if (rewarded && !granted) {
+          granted = true;
+          onReward();
+        }
+      };
       sfx.setAdMuted(true);
       void (async () => {
         const subReward = await AdMob.addListener(RewardAdPluginEvents.Rewarded, () => {
@@ -387,11 +394,19 @@ class PlatformAdapter {
           subReward.remove().catch(() => {});
           subDismiss.remove().catch(() => {});
           sfx.setAdMuted(false);
-          if (rewarded) onReward();
+          tryGrant();
         });
         try {
           await AdMob.prepareRewardVideoAd({ adId, isTesting: this.isAdMobTesting() });
-          await AdMob.showRewardVideoAd();
+          const rewardItem = await AdMob.showRewardVideoAd();
+          if (rewardItem) {
+            rewarded = true;
+          }
+          // Подстраховка: если Dismissed уже отработал до резолва showRewardVideoAd
+          setTimeout(() => {
+            sfx.setAdMuted(false);
+            tryGrant();
+          }, 300);
         } catch {
           subReward.remove().catch(() => {});
           subDismiss.remove().catch(() => {});
