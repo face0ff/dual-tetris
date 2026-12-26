@@ -73,7 +73,9 @@ class PlatformAdapter {
   private crazySdk: CrazyGamesSdk | null = null;
   private admobReady = false;
   private lastInterstitialAt = 0;
-  private readonly interstitialCooldownMs = 90_000;
+  private matchesSinceInterstitial = 0;
+  private readonly interstitialEveryMatches = 3;
+  private readonly interstitialCooldownMs = 180_000;
 
   private getEnv(key: string): string | undefined {
     return (import.meta as unknown as { env?: Record<string, string> }).env?.[key];
@@ -223,15 +225,20 @@ class PlatformAdapter {
   }
 
   /**
-   * Показывает межстраничную рекламу (Interstitial / Midgame) в паузах между матчами
-   * с защитой от спама (не чаще раза в 90 сек) и авто-мьютом звука.
+   * Показывает межстраничную рекламу (Interstitial / Midgame) в паузах между матчами:
+   * только каждый 3-й матч и не чаще раза в 3 минуты, с авто-мьютом звука.
    */
   showInterstitialAd(onDone?: () => void): void {
+    this.matchesSinceInterstitial += 1;
     const now = Date.now();
-    if (now - this.lastInterstitialAt < this.interstitialCooldownMs) {
+    if (
+      this.matchesSinceInterstitial < this.interstitialEveryMatches ||
+      now - this.lastInterstitialAt < this.interstitialCooldownMs
+    ) {
       onDone?.();
       return;
     }
+    this.matchesSinceInterstitial = 0;
 
     if (this.kind === 'yandex' && this.yandexSdk?.adv?.showFullscreenAdv) {
       this.lastInterstitialAt = now;

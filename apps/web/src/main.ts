@@ -86,11 +86,11 @@ interface PendingInput {
 
 // Элементы DOM
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
-const g2 = canvas.getContext('2d')!;
+const g2 = canvas.getContext('2d', { alpha: false })!;
 
 function updateCanvasLayout(): void {
   const rect = canvas.getBoundingClientRect();
-  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
   const cssW = Math.max(320, Math.round(rect.width || window.innerWidth));
   const cssH = Math.max(580, Math.round(rect.height || window.innerHeight));
 
@@ -732,6 +732,9 @@ fetch('/api/network-info')
   .catch(() => {});
 
 function getShareableRoomUrl(code: string): string {
+  if (platform.kind === 'android') {
+    return `https://sonicvamp.win/?r=${code}`;
+  }
   const loc = window.location;
   let host = loc.host;
   if ((loc.hostname === 'localhost' || loc.hostname === '127.0.0.1') && lanIp) {
@@ -820,10 +823,19 @@ function renderProfileUI(): void {
 
   statsLeaguesListEl.innerHTML = '';
   for (const lg of Object.values(config.economy.leagues)) {
+    const isSelected = selectedLeagueFilter === lg.id;
     const isCur = lg.id === leagueDef.id;
     const chip = document.createElement('div');
-    chip.className = `slot-chip${isCur ? ' active-slot' : ''}`;
+    chip.className = `slot-chip${isSelected || (!selectedLeagueFilter && isCur) ? ' active-slot' : ''}`;
+    chip.style.cursor = 'pointer';
+    if (isSelected) chip.style.borderColor = '#facc15';
     chip.innerHTML = `<div>${lg.icon} ${getLeagueDisplayName(lg.id, lg.name)}</div><div style="font-size:9.5px;color:#94a3b8">${lg.minRating}+</div>`;
+    chip.addEventListener('click', () => {
+      selectedLeagueFilter = selectedLeagueFilter === lg.id ? null : lg.id;
+      sfx.rotate();
+      renderProfileUI();
+      renderLeaderboard(cachedLeaderboard);
+    });
     statsLeaguesListEl.append(chip);
   }
 
@@ -1340,8 +1352,15 @@ function updateScreens(): void {
 
 function renderLobbyUI(countdownSec?: number): void {
   lobbyCodeEl.textContent = roomCode;
-  const shareUrl = getShareableRoomUrl(roomCode);
-  lobbyLinkEl.textContent = shareUrl;
+  const isAndroid = platform.kind === 'android';
+  if (isAndroid) {
+    lobbyLinkEl.style.display = 'none';
+    btnCopyLink.textContent = getLang() === 'en' ? '📋 Copy Room Code' : '📋 Скопировать код';
+  } else {
+    lobbyLinkEl.style.display = '';
+    lobbyLinkEl.textContent = getShareableRoomUrl(roomCode);
+    btnCopyLink.textContent = S.copyLink;
+  }
 
   document.querySelectorAll<HTMLButtonElement>('.btn-room-bet').forEach((btn) => {
     const b = Number(btn.dataset.bet ?? 0);
@@ -2040,15 +2059,26 @@ btnBotMatch.addEventListener('click', () => {
 });
 
 btnCopyLink.addEventListener('click', async () => {
-  const url = getShareableRoomUrl(roomCode);
+  const isAndroid = platform.kind === 'android';
+  const copyVal = isAndroid ? roomCode : getShareableRoomUrl(roomCode);
+  const doneLabel = isAndroid
+    ? getLang() === 'en'
+      ? '✅ Code Copied!'
+      : '✅ Код скопирован!'
+    : S.copiedLink;
+  const idleLabel = isAndroid
+    ? getLang() === 'en'
+      ? '📋 Copy Room Code'
+      : '📋 Скопировать код'
+    : S.copyLink;
   try {
-    await navigator.clipboard.writeText(url);
-    btnCopyLink.textContent = S.copiedLink;
+    await navigator.clipboard.writeText(copyVal);
+    btnCopyLink.textContent = doneLabel;
     setTimeout(() => {
-      btnCopyLink.textContent = S.copyLink;
+      btnCopyLink.textContent = idleLabel;
     }, 2000);
   } catch {
-    prompt(S.copyLinkPrompt, url);
+    prompt(S.copyLinkPrompt, copyVal);
   }
 });
 
@@ -2247,13 +2277,32 @@ canvas.addEventListener(
   { passive: false }
 );
 
+let cachedLeaderboard: LeaderboardEntry[] = [];
+let selectedLeagueFilter: string | null = null;
+
 function renderLeaderboard(entries: LeaderboardEntry[]): void {
+  cachedLeaderboard = entries;
   statsLeaderboardListEl.innerHTML = '';
-  if (entries.length === 0) {
-    statsLeaderboardListEl.innerHTML = `<div style="color:#64748b;font-size:12px">${S.leaderboardEmpty}</div>`;
+  const filtered = selectedLeagueFilter
+    ? entries.filter((e) => getLeagueByRating(e.rating, config).id === selectedLeagueFilter)
+    : entries;
+
+  if (filtered.length === 0) {
+    if (selectedLeagueFilter) {
+      const lg = config.economy.leagues[selectedLeagueFilter as keyof typeof config.economy.leagues];
+      const lgName = lg ? getLeagueDisplayName(lg.id, lg.name) : selectedLeagueFilter;
+      const isEn = getLang() === 'en';
+      statsLeaderboardListEl.innerHTML = `<div style="color:#94a3b8;font-size:12px">${
+        isEn
+          ? `No players in ${lg?.icon ?? ''} ${lgName} (${lg?.minRating ?? 0}+ 🏆) yet. Tap again to show all.`
+          : `В лиге ${lg?.icon ?? ''} ${lgName} (${lg?.minRating ?? 0}+ 🏆) пока нет игроков. Нажми ещё раз, чтобы показать всех.`
+      }</div>`;
+    } else {
+      statsLeaderboardListEl.innerHTML = `<div style="color:#64748b;font-size:12px">${S.leaderboardEmpty}</div>`;
+    }
     return;
   }
-  for (const e of entries) {
+  for (const e of filtered) {
     const lg = getLeagueByRating(e.rating, config);
     const isMe = e.playerId === myPlayerId;
     const row = document.createElement('div');
@@ -2515,37 +2564,26 @@ function drawPlayerBoard(playerIndex: 0 | 1, isOpponent: boolean, barColor: stri
   const isRage = hp < config.rageHpThreshold;
   const accentCol = isRage ? '#ef4444' : isOpponent ? '#f43f5e' : '#38bdf8';
 
-  // Глубокий киберпанк-фон поля с радиальным свечением
-  g2.save();
+  // Глубокий киберпанк-фон поля (без дорогого clip() для 60 FPS на Android WebView)
   traceChamferRect(BX - 2, oy - 2, BW + 4, BH + 4, 8);
-  const bgGrad = g2.createLinearGradient(BX, oy, BX, oy + BH);
-  if (flashTimer[playerIndex] > 0) {
-    bgGrad.addColorStop(0, '#45121d');
-    bgGrad.addColorStop(1, '#220912');
-  } else {
-    bgGrad.addColorStop(0, '#0a1526');
-    bgGrad.addColorStop(0.5, '#07101e');
-    bgGrad.addColorStop(1, '#091526');
-  }
-  g2.fillStyle = bgGrad;
+  g2.fillStyle = flashTimer[playerIndex] > 0 ? '#38101a' : '#081222';
   g2.fill();
-  g2.clip();
 
-  // Тонкая неоновая сетка
+  // Тонкая неоновая сетка — 1 единственный beginPath/stroke на всё поле!
   g2.strokeStyle = isOpponent ? 'rgba(244, 63, 94, 0.08)' : 'rgba(56, 189, 248, 0.09)';
   g2.lineWidth = 1;
+  g2.beginPath();
   for (let i = 1; i < W; i++) {
-    g2.beginPath();
-    g2.moveTo(BX + i * CX, oy);
-    g2.lineTo(BX + i * CX, oy + BH);
-    g2.stroke();
+    const gx = BX + i * CX;
+    g2.moveTo(gx, oy);
+    g2.lineTo(gx, oy + BH);
   }
   for (let r = 1; r < H; r++) {
-    g2.beginPath();
-    g2.moveTo(BX, oy + r * CY);
-    g2.lineTo(BX + BW, oy + r * CY);
-    g2.stroke();
+    const gyLine = oy + r * CY;
+    g2.moveTo(BX, gyLine);
+    g2.lineTo(BX + BW, gyLine);
   }
+  g2.stroke();
 
   // Зафиксированные клетки
   board.forEach((row, r) =>
@@ -2609,12 +2647,8 @@ function drawPlayerBoard(playerIndex: 0 | 1, isOpponent: boolean, barColor: stri
     g2.fillStyle = '#e0f2fe';
     g2.font = 'bold 16px system-ui';
     g2.textAlign = 'center';
-    g2.shadowColor = '#38bdf8';
-    g2.shadowBlur = 10;
     g2.fillText(`${S.frozenPrefix}${freeze.toFixed(1)}`, BX + BW / 2, oy + BH / 2);
-    g2.shadowBlur = 0;
   }
-  g2.restore();
 
   // Скошенная sci-fi рамка доски + светящиеся боковые энерго-полосы (как на референсе!)
   g2.save();
@@ -2756,14 +2790,11 @@ function drawPlayerBoard(playerIndex: 0 | 1, isOpponent: boolean, barColor: stri
     g2.restore();
   }
 
-  // Текст HP строго по центру шкалы (как на референсе!)
+  // Текст HP строго по центру шкалы (без shadowBlur)
   g2.fillStyle = '#ffffff';
   g2.font = 'bold 10.5px system-ui';
   g2.textAlign = 'center';
-  g2.shadowColor = 'rgba(0,0,0,0.85)';
-  g2.shadowBlur = 4;
   g2.fillText(`${Math.max(0, Math.round(hp))} / ${playerMaxHp}`, BX + BW / 2, by + 10);
-  g2.shadowBlur = 0;
   g2.restore();
 
   // Панель из 4 киберпанк-карточек способностей внизу экрана
@@ -2820,14 +2851,12 @@ function drawPlayerBoard(playerIndex: 0 | 1, isOpponent: boolean, barColor: stri
       g2.fillStyle = cardGrad;
       g2.fill();
 
-      // Заполнение прогресса внутри карточки
+      // Заполнение прогресса внутри карточки (без дорогого clip())
       const fillRatio = Math.min(1, curEnergy / Math.max(1, def.energyCost));
-      g2.save();
-      g2.clip();
       g2.fillStyle = colHex;
       g2.globalAlpha = isReady ? 0.34 : 0.14;
-      g2.fillRect(sx, slotY, slotW * fillRatio, slotH);
-      g2.restore();
+      g2.fillRect(sx + 2, slotY + 2, Math.max(0, (slotW - 4) * fillRatio), slotH - 4);
+      g2.globalAlpha = 1;
 
       // Неоновая скошенная рамка (быстрое свечение без shadowBlur)
       g2.lineWidth = isReady || pulse ? 2.2 : 1.2;
@@ -2938,14 +2967,12 @@ function renderLoop(now: number): void {
       gr.addColorStop(1, `rgba(${col},0)`);
       g2.fillStyle = gr;
       g2.fillRect(BX - 8, up ? wy : wy - 72, BW + 16, 72);
-      g2.save();
-      g2.shadowColor = `rgb(${col})`;
-      g2.shadowBlur = 16;
+      g2.fillStyle = `rgba(${col}, 0.32)`;
+      g2.fillRect(BX - 8, wy - h, BW + 16, h * 2);
       g2.fillStyle = `rgb(${col})`;
       g2.fillRect(BX - 8, wy - h / 2, BW + 16, h);
       g2.fillStyle = '#ffffff';
       g2.fillRect(BX - 8, wy - 1.2, BW + 16, 2.4);
-      g2.restore();
     }
 
     for (const s of sparks) {
