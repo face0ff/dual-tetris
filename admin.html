@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SpeedLimit GPS — Админ-панель Бигбордов</title>
+  <style>
+    :root {
+      --bg: #050914;
+      --card: #0b1326;
+      --border: rgba(0, 229, 255, 0.35);
+      --cyan: #00e5ff;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --pink: #e879f9;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: radial-gradient(circle at 50% 0%, #111c3a 0%, var(--bg) 70%);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      min-height: 100vh;
+      padding: 24px 16px 60px;
+    }
+    .wrap { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    }
+    h1 { font-size: 22px; color: var(--cyan); letter-spacing: 0.5px; }
+    h2 { font-size: 15px; color: #7dd3fc; text-transform: uppercase; letter-spacing: 0.7px; margin-bottom: 12px; }
+    .top-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+    .auth-row { display: flex; gap: 8px; align-items: center; }
+    input, select {
+      background: #060b17;
+      color: var(--text);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      border-radius: 7px;
+      padding: 8px 10px;
+      font-size: 13px;
+    }
+    button {
+      background: linear-gradient(135deg, #0284c7, #00e5ff);
+      color: #030712;
+      font-weight: 800;
+      border: none;
+      border-radius: 7px;
+      padding: 8px 14px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    button.sec { background: #1e293b; color: #e2e8f0; border: 1px solid rgba(255,255,255,0.15); }
+    button.danger { background: rgba(239, 68, 68, 0.2); color: #fca5a5; border: 1px solid #ef4444; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+    .stat-box { background: rgba(6, 11, 23, 0.8); border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 14px; }
+    .stat-val { font-size: 26px; font-weight: 900; font-family: monospace; color: var(--cyan); }
+    .stat-box.rev .stat-val { color: var(--green); }
+    .stat-lbl { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .grid-2 { display: grid; grid-template-columns: 1.3fr 0.9fr; gap: 16px; }
+    @media (max-width: 760px) { .grid-2 { grid-template-columns: 1fr; } }
+    .form-grid { display: flex; flex-direction: column; gap: 10px; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .row > * { flex: 1; min-width: 120px; }
+    label.fld { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+    .preview-wrap {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: linear-gradient(180deg, #050918 0%, #140f30 65%, #070d1c 100%);
+      border-radius: 10px; padding: 20px; border: 1px dashed rgba(232,121,249,0.4);
+    }
+    .bb-prev {
+      width: 240px; height: 150px; background: #060b19; border: 3px solid var(--cyan);
+      border-radius: 8px; padding: 6px; display: flex; flex-direction: column; justify-content: space-between;
+      box-shadow: 0 0 24px rgba(0, 229, 255, 0.35);
+    }
+    .bb-prev img { width: 100%; height: 108px; object-fit: cover; border-radius: 4px; background: #1e1b4b; }
+    .bb-prev-brand { font-family: monospace; font-weight: 900; font-size: 14px; color: var(--cyan); }
+    .camp-list { display: flex; flex-direction: column; gap: 10px; }
+    .camp-row {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+      background: rgba(6, 11, 23, 0.85); border: 1px solid rgba(255,255,255,0.12);
+      border-left: 4px solid var(--cyan); border-radius: 9px; padding: 12px;
+    }
+    .camp-thumb { width: 92px; height: 54px; object-fit: cover; border-radius: 5px; background: #111827; border: 1px solid rgba(255,255,255,0.15); }
+    .camp-info { flex: 1; min-width: 200px; }
+    .camp-title { font-weight: 800; font-size: 15px; }
+    .camp-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .badge { display: inline-block; padding: 2px 7px; border-radius: 4px; font-size: 11px; font-weight: 700; background: rgba(0,229,255,0.15); color: #7dd3fc; margin-right: 5px; margin-top: 4px; }
+    .status-msg { font-size: 13px; color: var(--amber); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card top-bar">
+      <div>
+        <h1>📺 SpeedLimit GPS — Облачная Админка Бигбордов</h1>
+        <div style="font-size:12px;color:var(--muted);margin-top:3px;">Управление рекламой во всех установленных приложениях водителей</div>
+      </div>
+      <div class="auth-row">
+        <input type="password" id="adminKey" placeholder="Пароль администратора..." />
+        <button id="btnLogin">Войти / Обновить</button>
+      </div>
+    </div>
+
+    <div id="statusMsg" class="status-msg"></div>
+
+    <div class="stats">
+      <div class="stat-box">
+        <div class="stat-val" id="stImpr">0</div>
+        <div class="stat-lbl">Всего показов на трассе</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-val" id="stDrivers">0</div>
+        <div class="stat-lbl">Уникальных водителей</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-val" id="stActive">0</div>
+        <div class="stat-lbl">Активных кампаний</div>
+      </div>
+      <div class="stat-box rev">
+        <div class="stat-val" id="stRev">0.00 €</div>
+        <div class="stat-lbl">Расчётный доход (по CPM)</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Глобальные настройки показа в приложении</h2>
+      <div class="row">
+        <label class="fld">Статус рекламы
+          <select id="glEnabled">
+            <option value="true">Включена у всех водителей</option>
+            <option value="false">Отключена</option>
+          </select>
+        </label>
+        <label class="fld">Макс. бигбордов одновременно в кадре
+          <select id="glMaxFrame">
+            <option value="1">1 бигборд</option>
+            <option value="2">2 бигборда (рекомендуется)</option>
+            <option value="3">3 бигборда</option>
+          </select>
+        </label>
+        <label class="fld">Валюта расчёта
+          <select id="glCurrency">
+            <option value="€">Евро (€)</option>
+            <option value="₽">Рубли (₽)</option>
+            <option value="$">Доллары ($)</option>
+          </select>
+        </label>
+        <div style="display:flex;gap:8px;align-items:flex-end;">
+          <button id="btnSaveGlobal">💾 Сохранить настройки</button>
+          <button id="btnExportJson" class="sec">⬇ Бэкап JSON</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card grid-2">
+      <div class="form-grid">
+        <h2>➕ Добавить рекламный бигборд заказчика</h2>
+        <div class="row">
+          <label class="fld">Название бренда (крупно под картинкой)
+            <input type="text" id="fBrand" placeholder="Напр. AUTOHAUS BAMBERG" />
+          </label>
+          <label class="fld" style="max-width:110px;">Цвет неона
+            <input type="color" id="fColor" value="#00e5ff" style="height:36px;padding:2px;" />
+          </label>
+        </div>
+        <label class="fld">Слоган / текст акции
+          <input type="text" id="fTitle" placeholder="Скидка -20% на сервис • Съезд 500 м" />
+        </label>
+        <div class="row">
+          <label class="fld">Картинка бигборда (URL или загрузите фото — сожмётся автоматически)
+            <input type="text" id="fImgUrl" placeholder="https://... или выберите файл →" />
+          </label>
+          <label class="fld" style="max-width:150px;">Загрузить с ПК/телефона
+            <input type="file" id="fImgFile" accept="image/*" />
+          </label>
+        </div>
+        <div class="row">
+          <label class="fld">Доля эфира (вес %)
+            <input type="number" id="fWeight" value="35" min="1" max="100" />
+          </label>
+          <label class="fld">Пауза повтора (сек)
+            <input type="number" id="fCooldown" value="25" min="5" max="600" />
+          </label>
+          <label class="fld">Куплено показов (0 = безлимит)
+            <input type="number" id="fMaxTotal" value="10000" min="0" step="500" />
+          </label>
+          <label class="fld">Цена CPM (за 1000 показов)
+            <input type="number" id="fCpm" value="8" min="0" step="0.5" />
+          </label>
+        </div>
+        <div class="row">
+          <label class="fld">Гео-таргетинг: Город (пусто = показывать всем везде)
+            <input type="text" id="fCity" placeholder="Напр. Bamberg или Berlin..." />
+          </label>
+          <button type="button" id="btnFindCity" class="sec" style="max-width:140px;margin-top:18px;">📍 Найти город</button>
+          <label class="fld" style="max-width:130px;">Радиус (км, 0=все)
+            <input type="number" id="fRadius" value="0" min="0" max="2000" />
+          </label>
+        </div>
+        <input type="hidden" id="fLat" />
+        <input type="hidden" id="fLon" />
+        <div id="geoHint" style="font-size:12px;color:#22c55e;">🌍 Показывать всем водителям независимо от города</div>
+        <button id="btnCreateCamp" style="padding:11px;font-size:14px;">🚀 Опубликовать на всех смартфонах</button>
+      </div>
+
+      <div class="preview-wrap">
+        <div style="font-size:11px;color:var(--muted);margin-bottom:10px;">ПРЕДПРОСМОТР 3D БИГБОРДА НАД ТРАССОЙ</div>
+        <div class="bb-prev" id="prevCard">
+          <img id="prevImg" src="" alt="Preview" />
+          <div class="bb-prev-brand" id="prevBrand">AUTOHAUS BAMBERG</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Активные и архивные рекламные кампании</h2>
+      <div id="campList" class="camp-list"></div>
+    </div>
+  </div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const savedKey = localStorage.getItem('sl_admin_key') || 'outrun2026';
+    $('adminKey').value = savedKey;
+
+    function getHeaders() {
+      const k = $('adminKey').value.trim();
+      localStorage.setItem('sl_admin_key', k);
+      return { 'Content-Type': 'application/json', 'x-admin-key': k };
+    }
+
+    function updatePreview() {
+      const col = $('fColor').value || '#00e5ff';
+      $('prevCard').style.borderColor = col;
+      $('prevBrand').style.color = col;
+      $('prevBrand').textContent = ($('fBrand').value || 'ВАШ БРЕНД').toUpperCase().slice(0, 18);
+      if ($('fImgUrl').value) $('prevImg').src = $('fImgUrl').value;
+    }
+    ['fBrand', 'fColor', 'fImgUrl'].forEach(id => $(id).addEventListener('input', updatePreview));
+
+    // Автосжатие загруженной картинки до 480x260 JPEG (~30 КБ), чтобы мгновенно грузилась у тысяч водителей
+    $('fImgFile').addEventListener('change', e => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          canvas.width = 480;
+          canvas.height = 260;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#060b19';
+          ctx.fillRect(0, 0, 480, 260);
+          const scale = Math.max(480 / img.width, 260 / img.height);
+          const nw = img.width * scale, nh = img.height * scale;
+          ctx.drawImage(img, (480 - nw) / 2, (260 - nh) / 2, nw, nh);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+          $('fImgUrl').value = dataUrl;
+          updatePreview();
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    $('btnFindCity').addEventListener('click', async () => {
+      const q = $('fCity').value.trim();
+      if (!q) {
+        $('fLat').value = ''; $('fLon').value = ''; $('fRadius').value = '0';
+        $('geoHint').textContent = '🌍 Показывать всем водителям независимо от города';
+        return;
+      }
+      const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=1&language=ru`);
+      const data = await res.json();
+      const item = data?.results?.[0];
+      if (!item) {
+        $('geoHint').textContent = '⚠️ Город не найден, уточните название';
+        return;
+      }
+      $('fLat').value = item.latitude;
+      $('fLon').value = item.longitude;
+      if (Number($('fRadius').value) <= 0) $('fRadius').value = '30';
+      $('geoHint').textContent = `📍 Таргетинг: ${item.name} (${item.latitude.toFixed(3)}, ${item.longitude.toFixed(3)}), радиус ${$('fRadius').value} км`;
+    });
+
+    let lastState = null;
+
+    async function loadState() {
+      try {
+        const res = await fetch('/api/admin/state', { headers: getHeaders() });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Ошибка доступа');
+        lastState = data;
+        $('statusMsg').textContent = '✅ Подключено к серверу бигбордов';
+        $('statusMsg').style.color = '#22c55e';
+
+        const cur = data.settings.currency || '€';
+        $('glEnabled').value = String(Boolean(data.settings.enabled));
+        $('glMaxFrame').value = String(data.settings.maxInFrame || 2);
+        $('glCurrency').value = cur;
+
+        let totImpr = 0, totRev = 0, maxDrivers = 0, actCnt = 0;
+        const listEl = $('campList');
+        listEl.innerHTML = '';
+
+        data.campaigns.forEach(c => {
+          const impr = c.totalImpressions || 0;
+          const rev = (impr * (c.cpm || 0)) / 1000;
+          totImpr += impr;
+          totRev += rev;
+          maxDrivers += (c.uniqueDriversCount || 0);
+          if (c.enabled) actCnt++;
+
+          const quotaTxt = c.maxTotalImpressions > 0 ? `${impr} / ${c.maxTotalImpressions}` : `${impr} (безлимит)`;
+          const geoTxt = c.targetRadiusKm > 0 ? `📍 ${c.targetCity || 'Гео'} (${c.targetRadiusKm} км)` : '🌍 Все города';
+
+          const div = document.createElement('div');
+          div.className = 'camp-row';
+          div.style.borderLeftColor = c.accentColor || '#00e5ff';
+          div.innerHTML = `
+            ${c.imageUrl ? `<img class="camp-thumb" src="${c.imageUrl}" alt="" />` : `<div class="camp-thumb"></div>`}
+            <div class="camp-info">
+              <div class="camp-title">${c.brand} ${c.enabled ? '' : '<span style="color:#f87171">(ПАУЗА)</span>'}</div>
+              <div class="camp-sub">${c.title}</div>
+              <div>
+                <span class="badge">👁 Показы: ${quotaTxt}</span>
+                <span class="badge">🚗 Водителей: ${c.uniqueDriversCount || 0}</span>
+                <span class="badge">💰 Доход: ${rev.toFixed(2)} ${cur}</span>
+                <span class="badge">⚖️ Доля: ${c.weight}%</span>
+                <span class="badge">${geoTxt}</span>
+              </div>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button class="sec btn-tog">${c.enabled ? '⏸ Пауза' : '▶ Запуск'}</button>
+              <button class="danger btn-del">✕</button>
+            </div>
+          `;
+          div.querySelector('.btn-tog').onclick = async () => {
+            await fetch('/api/admin/campaigns/' + encodeURIComponent(c.id), {
+              method: 'PATCH', headers: getHeaders(), body: JSON.stringify({ enabled: !c.enabled })
+            });
+            loadState();
+          };
+          div.querySelector('.btn-del').onclick = async () => {
+            if (!confirm('Удалить бигборд ' + c.brand + '?')) return;
+            await fetch('/api/admin/campaigns/' + encodeURIComponent(c.id), { method: 'DELETE', headers: getHeaders() });
+            loadState();
+          };
+          listEl.appendChild(div);
+        });
+
+        $('stImpr').textContent = totImpr.toLocaleString('ru-RU');
+        $('stDrivers').textContent = maxDrivers.toLocaleString('ru-RU');
+        $('stActive').textContent = actCnt;
+        $('stRev').textContent = `${totRev.toFixed(2)} ${cur}`;
+      } catch (e) {
+        $('statusMsg').textContent = '⚠️ ' + e.message;
+        $('statusMsg').style.color = '#f87171';
+      }
+    }
+
+    $('btnLogin').onclick = loadState;
+
+    $('btnSaveGlobal').onclick = async () => {
+      await fetch('/api/admin/settings', {
+        method: 'POST',
+        headers: getHeaders(),
+        body: JSON.stringify({
+          enabled: $('glEnabled').value === 'true',
+          maxInFrame: Number($('glMaxFrame').value),
+          currency: $('glCurrency').value,
+        })
+      });
+      loadState();
+    };
+
+    $('btnCreateCamp').onclick = async () => {
+      const payload = {
+        brand: $('fBrand').value,
+        title: $('fTitle').value,
+        imageUrl: $('fImgUrl').value,
+        accentColor: $('fColor').value,
+        weight: Number($('fWeight').value),
+        cooldownSec: Number($('fCooldown').value),
+        maxTotalImpressions: Number($('fMaxTotal').value),
+        cpm: Number($('fCpm').value),
+        targetCity: $('fCity').value,
+        targetLat: $('fLat').value ? Number($('fLat').value) : null,
+        targetLon: $('fLon').value ? Number($('fLon').value) : null,
+        targetRadiusKm: Number($('fRadius').value),
+      };
+      if (!payload.brand) return alert('Введите название бренда');
+      await fetch('/api/admin/campaigns', { method: 'POST', headers: getHeaders(), body: JSON.stringify(payload) });
+      $('fBrand').value = ''; $('fTitle').value = ''; $('fImgUrl').value = '';
+      loadState();
+    };
+
+    $('btnExportJson').onclick = () => {
+      if (!lastState) return;
+      const blob = new Blob([JSON.stringify(lastState, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'speedlimit_ads_backup.json';
+      a.click();
+    };
+
+    updatePreview();
+    loadState();
+  </script>
+</body>
+</html>
