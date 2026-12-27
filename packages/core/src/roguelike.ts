@@ -452,16 +452,24 @@ export function generateFloorNodes(
     const diff: BotDifficulty = act === 1 ? (floor <= 2 ? 'easy' : 'medium') : 'hard';
     const names =
       act === 1
-        ? ['Неон-Дрон', 'Страж Сетки', 'Импульс-Бот']
-        : ['Кибер-Самурай', 'Шторм-Ядро', 'Омега-Страж'];
-    const name = names[rng.nextInt(0, names.length - 1)];
+        ? [
+            { ru: 'Неон-Дрон', en: 'Neon Drone' },
+            { ru: 'Страж Сетки', en: 'Grid Warden' },
+            { ru: 'Импульс-Бот', en: 'Pulse Bot' },
+          ]
+        : [
+            { ru: 'Кибер-Самурай', en: 'Cyber Samurai' },
+            { ru: 'Шторм-Ядро', en: 'Storm Core' },
+            { ru: 'Омега-Страж', en: 'Omega Sentinel' },
+          ];
+    const pick = names[rng.nextInt(0, names.length - 1)];
     return {
       id: `f${floor}_b${idx}`,
       floor,
       type: 'battle',
-      title: `⚔️ Бой: ${name}`,
-      titleEn: `⚔️ Battle: ${name}`,
-      enemyName: `🤖 ${name}`,
+      title: `⚔️ Бой: ${pick.ru}`,
+      titleEn: `⚔️ Battle: ${pick.en}`,
+      enemyName: `🤖 ${pick.en}`,
       enemyDifficulty: diff,
       enemyMaxHp: (act === 1 ? 85 + floor * 5 : 100 + (floor - 5) * 8) + hpBonus,
     };
