@@ -94,15 +94,29 @@
   </style>
 </head>
 <body>
-  <div class="wrap">
+  <div id="loginScreen" style="max-width:420px;margin:70px auto;padding:28px;" class="card">
+    <div style="text-align:center;margin-bottom:18px;">
+      <div style="font-size:36px;margin-bottom:8px;">🔒</div>
+      <h1 style="font-size:20px;">SpeedLimit GPS // Админ-панель</h1>
+      <div style="font-size:12px;color:var(--muted);margin-top:6px;">Введите ваш секретный пароль администратора для доступа к рекламным кампаниям</div>
+    </div>
+    <form id="loginForm" style="display:flex;flex-direction:column;gap:12px;">
+      <input type="password" id="adminKey" placeholder="Введите пароль..." autocomplete="current-password" value="" style="padding:11px 12px;font-size:14px;" />
+      <button type="submit" id="btnLogin" style="padding:11px;font-size:14px;">Войти в панель управления</button>
+      <div id="loginErr" class="status-msg" style="text-align:center;min-height:18px;"></div>
+    </form>
+  </div>
+
+  <div class="wrap" id="adminWrap" style="display:none;">
     <div class="card top-bar">
       <div>
         <h1>📺 SpeedLimit GPS — Облачная Админка Бигбордов</h1>
         <div style="font-size:12px;color:var(--muted);margin-top:3px;">Управление рекламой во всех установленных приложениях водителей</div>
       </div>
       <div class="auth-row">
-        <input type="password" id="adminKey" placeholder="Пароль администратора..." />
-        <button id="btnLogin">Войти / Обновить</button>
+        <button id="btnRefresh" class="sec">🔄 Обновить</button>
+        <button id="btnChangePwd" class="sec">🔑 Сменить пароль</button>
+        <button id="btnLogout" class="danger">🚪 Выйти</button>
       </div>
     </div>
 
@@ -150,9 +164,13 @@
             <option value="$">Доллары ($)</option>
           </select>
         </label>
-        <div style="display:flex;gap:8px;align-items:flex-end;">
+        <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;">
           <button id="btnSaveGlobal">💾 Сохранить настройки</button>
           <button id="btnExportJson" class="sec">⬇ Бэкап JSON</button>
+          <label class="sec" style="padding:8px 12px;border-radius:7px;border:1px solid rgba(255,255,255,0.15);background:#1e293b;cursor:pointer;font-size:13px;font-weight:800;">
+            ⬆ Импорт JSON
+            <input type="file" id="importJsonFile" accept=".json,application/json" style="display:none;" />
+          </label>
         </div>
       </div>
     </div>
@@ -225,13 +243,26 @@
 
   <script>
     const $ = id => document.getElementById(id);
-    const savedKey = localStorage.getItem('sl_admin_key') || 'outrun2026';
-    $('adminKey').value = savedKey;
+    // НИКАКОГО автозаполнения дефолтного пароля! Храним ключ ТОЛЬКО в текущей вкладке (sessionStorage) после ручного входа
+    localStorage.removeItem('sl_admin_key');
+    let activeAdminKey = sessionStorage.getItem('sl_admin_session') || '';
 
     function getHeaders() {
-      const k = $('adminKey').value.trim();
-      localStorage.setItem('sl_admin_key', k);
-      return { 'Content-Type': 'application/json', 'x-admin-key': k };
+      return { 'Content-Type': 'application/json', 'x-admin-key': activeAdminKey };
+    }
+
+    function showLocked(errMsg = '') {
+      $('adminWrap').style.display = 'none';
+      $('loginScreen').style.display = 'block';
+      $('adminKey').value = '';
+      $('loginErr').textContent = errMsg;
+      $('loginErr').style.color = '#f87171';
+    }
+
+    function showUnlocked() {
+      $('loginScreen').style.display = 'none';
+      $('adminWrap').style.display = 'flex';
+      $('loginErr').textContent = '';
     }
 
     function updatePreview() {
@@ -292,10 +323,23 @@
     let lastState = null;
 
     async function loadState() {
+      if (!activeAdminKey) {
+        showLocked('');
+        return;
+      }
       try {
         const res = await fetch('/api/admin/state', { headers: getHeaders() });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Ошибка доступа');
+        if (!res.ok) {
+          if (res.status === 401 || res.status === 429) {
+            sessionStorage.removeItem('sl_admin_session');
+            activeAdminKey = '';
+            showLocked('⚠️ ' + (data.error || 'Неверный пароль'));
+            return;
+          }
+          throw new Error(data.error || 'Ошибка доступа');
+        }
+        showUnlocked();
         lastState = data;
         $('statusMsg').textContent = '✅ Подключено к серверу бигбордов';
         $('statusMsg').style.color = '#22c55e';
@@ -365,7 +409,62 @@
       }
     }
 
-    $('btnLogin').onclick = loadState;
+    $('loginForm').onsubmit = e => {
+      e.preventDefault();
+      const entered = $('adminKey').value.trim();
+      if (!entered) {
+        $('loginErr').textContent = 'Введите пароль';
+        return;
+      }
+      activeAdminKey = entered;
+      sessionStorage.setItem('sl_admin_session', entered);
+      loadState();
+    };
+
+    $('btnRefresh').onclick = loadState;
+
+    $('btnLogout').onclick = () => {
+      activeAdminKey = '';
+      sessionStorage.removeItem('sl_admin_session');
+      showLocked('');
+    };
+
+    $('btnChangePwd').onclick = async () => {
+      const np = prompt('Введите новый секретный пароль администратора (минимум 6 символов):');
+      if (!np) return;
+      if (np.trim().length < 6) return alert('Минимум 6 символов!');
+      const res = await fetch('/api/admin/password', {
+        method: 'POST',
+        headers: getHeaders(),
+        body: JSON.stringify({ newPassword: np.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error || 'Ошибка смены пароля');
+      activeAdminKey = np.trim();
+      sessionStorage.setItem('sl_admin_session', activeAdminKey);
+      alert('✅ Пароль успешно изменён!');
+    };
+
+    $('importJsonFile').onchange = e => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async ev => {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          const res = await fetch('/api/admin/import', {
+            method: 'POST',
+            headers: getHeaders(),
+            body: JSON.stringify(parsed),
+          });
+          if (!res.ok) throw new Error('Ошибка импорта');
+          loadState();
+        } catch (err) {
+          alert('Не удалось импортировать JSON: ' + err.message);
+        }
+      };
+      reader.readAsText(file);
+    };
 
     $('btnSaveGlobal').onclick = async () => {
       await fetch('/api/admin/settings', {

@@ -9,11 +9,17 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const url = require('url');
+const crypto = require('crypto');
 
 const PORT = process.env.PORT || 3080;
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'outrun2026';
+const ENV_ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
+const DEFAULT_FALLBACK_HASH = crypto.createHash('sha256').update('sl_salt_v2::outrun2026').digest('hex');
 const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, 'ads_db.json');
 const ADMIN_HTML_FILE = path.join(__dirname, 'admin.html');
+
+function hashPass(pwd) {
+  return crypto.createHash('sha256').update('sl_salt_v2::' + String(pwd || '')).digest('hex');
+}
 
 const DEFAULT_SVG_BANNER = 'data:image/svg+xml;utf8,' + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 130"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#14082e"/><stop offset="60%" stop-color="#6d1b7b"/><stop offset="100%" stop-color="#ff4d6d"/></linearGradient></defs><rect width="240" height="130" fill="url(#g)"/><circle cx="120" cy="76" r="38" fill="#fde047"/><rect y="94" width="240" height="36" fill="#090418"/><text x="120" y="52" fill="#00e5ff" font-family="monospace" font-weight="900" font-size="20" text-anchor="middle">OUTRUN ADS</text><text x="120" y="116" fill="#fde047" font-family="monospace" font-weight="900" font-size="13" text-anchor="middle">CLOUD LIVE • RENDER</text></svg>'
@@ -59,6 +65,7 @@ function loadDb() {
       const raw = fs.readFileSync(DATA_FILE, 'utf8');
       const parsed = JSON.parse(raw);
       return {
+        authHash: parsed.authHash || null,
         settings: { ...DEFAULT_DB.settings, ...(parsed.settings || {}) },
         campaigns: Array.isArray(parsed.campaigns) ? parsed.campaigns : DEFAULT_DB.campaigns,
       };
@@ -132,12 +139,45 @@ function readJsonBody(req, maxBytes = 4 * 1024 * 1024) {
   });
 }
 
+// Защита от перебора пароля (блокировка IP на 60 сек после 6 неверных попыток)
+const failedAttempts = new Map();
+
 function checkAdmin(req, res) {
-  const key = req.headers['x-admin-key'] || '';
-  if (key !== ADMIN_PASSWORD) {
+  const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'ip').split(',')[0].trim();
+  const now = Date.now();
+  const rec = failedAttempts.get(ip);
+  if (rec && rec.blockedUntil > now) {
+    const waitSec = Math.ceil((rec.blockedUntil - now) / 1000);
+    sendJson(res, 429, { error: `Слишком много попыток. Подождите ${waitSec} сек.` });
+    return false;
+  }
+
+  const key = String(req.headers['x-admin-key'] || '').trim();
+  if (!key) {
+    sendJson(res, 401, { error: 'Введите пароль администратора' });
+    return false;
+  }
+
+  let ok = false;
+  if (db.authHash) {
+    ok = (hashPass(key) === db.authHash);
+  } else if (ENV_ADMIN_PASSWORD) {
+    ok = (key === ENV_ADMIN_PASSWORD);
+  } else {
+    ok = (hashPass(key) === DEFAULT_FALLBACK_HASH);
+  }
+
+  if (!ok) {
+    const count = (rec ? rec.count : 0) + 1;
+    failedAttempts.set(ip, {
+      count,
+      blockedUntil: count >= 6 ? now + 60000 : 0,
+    });
     sendJson(res, 401, { error: 'Неверный пароль администратора' });
     return false;
   }
+
+  failedAttempts.delete(ip);
   return true;
 }
 
@@ -335,6 +375,21 @@ const server = http.createServer(async (req, res) => {
         db.campaigns = db.campaigns.filter(c => c.id !== id);
         scheduleSave();
         return sendJson(res, 200, { ok: true });
+      }
+    }
+
+    if (req.method === 'POST' && pathname === '/api/admin/password') {
+      try {
+        const b = await readJsonBody(req);
+        const newPass = String(b.newPassword || '').trim();
+        if (newPass.length < 6) {
+          return sendJson(res, 400, { error: 'Новый пароль должен содержать минимум 6 символов' });
+        }
+        db.authHash = hashPass(newPass);
+        scheduleSave();
+        return sendJson(res, 200, { ok: true });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
       }
     }
 
