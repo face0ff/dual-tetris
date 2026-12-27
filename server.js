@@ -15,6 +15,10 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'outrun2026';
 const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, 'ads_db.json');
 const ADMIN_HTML_FILE = path.join(__dirname, 'admin.html');
 
+const DEFAULT_SVG_BANNER = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 130"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#14082e"/><stop offset="60%" stop-color="#6d1b7b"/><stop offset="100%" stop-color="#ff4d6d"/></linearGradient></defs><rect width="240" height="130" fill="url(#g)"/><circle cx="120" cy="76" r="38" fill="#fde047"/><rect y="94" width="240" height="36" fill="#090418"/><text x="120" y="52" fill="#00e5ff" font-family="monospace" font-weight="900" font-size="20" text-anchor="middle">OUTRUN ADS</text><text x="120" y="116" fill="#fde047" font-family="monospace" font-weight="900" font-size="13" text-anchor="middle">CLOUD LIVE • RENDER</text></svg>'
+);
+
 const DEFAULT_DB = {
   settings: {
     enabled: true,
@@ -26,9 +30,9 @@ const DEFAULT_DB = {
   campaigns: [
     {
       id: 'ad_outrun_welcome',
-      brand: 'OUTRUN FM 88.6',
-      title: 'ДОБРО ПОЖАЛОВАТЬ В НОЧНОЙ НАВИГАТОР',
-      imageUrl: '',
+      brand: 'OUTRUN CLOUD',
+      title: 'РЕКЛАМА НА БИГБОРДАХ • RENDER LIVE',
+      imageUrl: DEFAULT_SVG_BANNER,
       accentColor: '#e879f9',
       weight: 40,
       cooldownSec: 25,
@@ -152,7 +156,7 @@ const server = http.createServer(async (req, res) => {
 
   // 1. Healthcheck для Render.com и UptimeRobot
   if (pathname === '/health') {
-    return sendJson(res, 200, { ok: true, time: Date.now(), campaigns: db.campaigns.length });
+    return sendJson(res, 200, { ok: true, service: 'speedlimit-ad-server', time: Date.now(), campaigns: db.campaigns.length });
   }
 
   // 2. Веб-интерфейс админки (открывается в браузере)

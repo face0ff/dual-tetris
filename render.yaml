@@ -1,11 +1,12 @@
 services:
   - type: web
-    name: speedlimit-ads
-    runtime: node
+    name: dual-tetris
+    runtime: docker
+    region: frankfurt
     plan: free
-    buildCommand: echo "No external dependencies needed"
-    startCommand: node server.js
     healthCheckPath: /health
     envVars:
-      - key: ADMIN_PASSWORD
-        sync: false
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3000
