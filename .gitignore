@@ -4,3 +4,12 @@ data/
 cloudflared.exe
 *.log
 .DS_Store
+*.jks
+*.keystore
+keystore.properties
+local.properties
+*.apk
+*.aab
+*.zip
+crazygames-upload/
+marketing/

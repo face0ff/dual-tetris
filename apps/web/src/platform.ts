@@ -6,9 +6,11 @@ import { sfx } from './sound.js';
 
 export type PlatformKind = 'yandex' | 'crazygames' | 'android' | 'standalone';
 
-// Официальные тестовые ID Google AdMob (заменяются реальными через VITE_ADMOB_* при релизе)
-const DEFAULT_TEST_INTERSTITIAL_ID = 'ca-app-pub-3940256099942544/1033173712';
-const DEFAULT_TEST_REWARDED_ID = 'ca-app-pub-3940256099942544/5224354917';
+// Боевые ID Google AdMob для Neon Wave Duel (Android)
+const PROD_INTERSTITIAL_ID = 'ca-app-pub-4617738566095194/2563889351';
+const PROD_REWARDED_ID = 'ca-app-pub-4617738566095194/1112729397';
+const TEST_INTERSTITIAL_ID = 'ca-app-pub-3940256099942544/1033173712';
+const TEST_REWARDED_ID = 'ca-app-pub-3940256099942544/5224354917';
 
 interface YandexSdk {
   environment?: { i18n?: { lang?: string } };
@@ -82,7 +84,7 @@ class PlatformAdapter {
   }
 
   private isAdMobTesting(): boolean {
-    return this.getEnv('VITE_ADMOB_TESTING') !== '0';
+    return this.getEnv('VITE_ADMOB_TESTING') === '1';
   }
 
   async init(): Promise<void> {
@@ -288,7 +290,9 @@ class PlatformAdapter {
 
     if (this.kind === 'android' && this.admobReady) {
       this.lastInterstitialAt = now;
-      const adId = this.getEnv('VITE_ADMOB_INTERSTITIAL_ID') || DEFAULT_TEST_INTERSTITIAL_ID;
+      const adId =
+        this.getEnv('VITE_ADMOB_INTERSTITIAL_ID') ||
+        (this.isAdMobTesting() ? TEST_INTERSTITIAL_ID : PROD_INTERSTITIAL_ID);
       let finished = false;
       const done = () => {
         if (finished) return;
@@ -376,7 +380,9 @@ class PlatformAdapter {
     }
 
     if (this.kind === 'android' && this.admobReady) {
-      const adId = this.getEnv('VITE_ADMOB_REWARDED_ID') || DEFAULT_TEST_REWARDED_ID;
+      const adId =
+        this.getEnv('VITE_ADMOB_REWARDED_ID') ||
+        (this.isAdMobTesting() ? TEST_REWARDED_ID : PROD_REWARDED_ID);
       let rewarded = false;
       let granted = false;
       const tryGrant = () => {

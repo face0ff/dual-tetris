@@ -301,10 +301,10 @@ export function createDualTetrisServer(
       [p0MaxHp, p1MaxHp],
       room.isRoguelike
         ? {
-            startHps: [room.roguelikePlayerHp ?? p0MaxHp, p1MaxHp],
-            relics: [room.roguelikePlayerRelics ?? [], []],
-            bossModifier: room.roguelikeBossModifier,
-          }
+          startHps: [room.roguelikePlayerHp ?? p0MaxHp, p1MaxHp],
+          relics: [room.roguelikePlayerRelics ?? [], []],
+          bossModifier: room.roguelikeBossModifier,
+        }
         : undefined
     );
     room.state = 'playing';
@@ -484,6 +484,7 @@ export function createDualTetrisServer(
           '.png': 'image/png',
           '.ico': 'image/x-icon',
           '.json': 'application/json; charset=utf-8',
+          '.txt': 'text/plain; charset=utf-8',
           '.mp3': 'audio/mpeg',
           '.ogg': 'audio/ogg',
           '.wav': 'audio/wav',
