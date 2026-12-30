@@ -697,7 +697,15 @@ export class ProfileStore {
       }
       slot.level = Math.min(this.config.economy.maxAbilityLevel, (slot.level ?? 1) + 1);
     }
-    this.advanceRunToNextFloor(run);
+    // Станция ремонта НЕ перескакивает этаж: убираем карточку ремонта и остаёмся на этом этаже, чтобы пройти бой
+    const remaining = run.nodeChoices.filter((n) => n.type !== 'rest');
+    run.activeNode = null;
+    if (remaining.length > 0) {
+      run.nodeChoices = remaining;
+      run.phase = 'map';
+    } else {
+      this.advanceRunToNextFloor(run);
+    }
     this.save();
     return { ok: true, run: structuredClone(run) };
   }
@@ -779,7 +787,16 @@ export class ProfileStore {
     } else if (choiceId === 'heal_safe') {
       run.hp = Math.min(run.maxHp, run.hp + 30);
     }
-    this.advanceRunToNextFloor(run);
+    // Событие НЕ перескакивает этаж: убираем карточку события и возвращаем на карту этого этажа для боя
+    const remaining = run.nodeChoices.filter((n) => n.type !== 'event');
+    run.activeNode = null;
+    run.activeEvent = null;
+    if (remaining.length > 0) {
+      run.nodeChoices = remaining;
+      run.phase = 'map';
+    } else {
+      this.advanceRunToNextFloor(run);
+    }
     this.save();
     return { ok: true, run: structuredClone(run) };
   }
